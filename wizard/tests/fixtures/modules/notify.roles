@@ -1,0 +1,19 @@
+# Canal de los avisos
+# @required @type=enum(none, webhook)
+NOTIFY_MODE=none
+
+# Dirección del webhook
+# @type=url @example=https://hooks.example.org/avisos
+NOTIFY_URL=
+
+# Clave con la que se firman los avisos
+# @sensitive @generate=hex(16)
+NOTIFY_SIGNING_KEY=
+
+# Segundos de espera
+# @type=number(min=1, max=60)
+NOTIFY_TIMEOUT=10
+
+# Resumen del canal, para la aplicación
+# @computed
+NOTIFY_SUMMARY=
