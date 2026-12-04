@@ -12,7 +12,8 @@
 # step "vars" lives here too.
 
 declare -gA _WIZARD_STEP_FILE=() _WIZARD_STEP_TITLE=() _WIZARD_STEP_REQUIRES=()
-declare -gA _WIZARD_STEP_AFTER=() _WIZARD_STEP_COMMANDS=()
+declare -gA _WIZARD_STEP_AFTER=() _WIZARD_STEP_COMMANDS=() _WIZARD_STEP_FOLLOWS=()
+declare -gA _WIZARD_FOLLOWED=()        # steps added to a partial run -> why
 declare -g _WIZARD_LOADING_STEP="" _WIZARD_CURRENT_STEP="" _WIZARD_PHASE="load"
 declare -g _WIZARD_STEPS_LOADED=0
 
@@ -61,6 +62,7 @@ _wizard_steps_load() {
     _WIZARD_STEP_REQUIRES[$step]=""
     _WIZARD_STEP_AFTER[$step]=""
     _WIZARD_STEP_COMMANDS[$step]=""
+    _WIZARD_STEP_FOLLOWS[$step]=""
     if [[ "$step" == vars ]]; then
       _WIZARD_STEP_TITLE[vars]="Datos de la aplicación"
       if [[ -f "$WIZARD_SETUP_DIR/vars.sh" ]]; then
@@ -136,9 +138,63 @@ wizard_after() {
   _WIZARD_STEP_AFTER[$_WIZARD_LOADING_STEP]+=" $*"
 }
 
+# If a partial run asks for one of the listed steps, this one runs too.
+wizard_follows() {
+  _wizard_steps_declaring wizard_follows
+  _WIZARD_STEP_FOLLOWS[$_WIZARD_LOADING_STEP]+=" $*"
+}
+
 wizard_needs_command() {
   _wizard_steps_declaring wizard_needs_command
   _WIZARD_STEP_COMMANDS[$_WIZARD_LOADING_STEP]+=" $*"
+}
+
+#######################################
+# Adds to a partial run every step that follows (wizard_follows) one of
+# the steps of the run, transitively, and keeps the order of wizard_steps.
+# Listed steps that are not in wizard_steps are ignored.
+# Globals: _WIZARD_REQUESTED_STEPS
+# Outputs: _WIZARD_FOLLOWED: each added step -> the steps of the run it
+#   follows, in the order of wizard_steps
+#######################################
+_wizard_steps_add_followers() {
+  local step other added=1 why
+  local -A in_run=()
+  for step in "${_WIZARD_REQUESTED_STEPS[@]}"; do
+    in_run[$step]=1
+  done
+  while (( added )); do
+    added=0
+    for step in "${_WIZARD_STEPS[@]}"; do
+      if [[ -n "${in_run[$step]-}" ]]; then
+        continue
+      fi
+      for other in ${_WIZARD_STEP_FOLLOWS[$step]-}; do
+        if [[ -n "${in_run[$other]-}" ]]; then
+          in_run[$step]=1
+          _WIZARD_FOLLOWED[$step]=1
+          added=1
+          break
+        fi
+      done
+    done
+  done
+  _WIZARD_REQUESTED_STEPS=()
+  for step in "${_WIZARD_STEPS[@]}"; do
+    if [[ -z "${in_run[$step]-}" ]]; then
+      continue
+    fi
+    _WIZARD_REQUESTED_STEPS+=("$step")
+    if [[ -n "${_WIZARD_FOLLOWED[$step]-}" ]]; then
+      why=""
+      for other in "${_WIZARD_STEPS[@]}"; do
+        if [[ -n "${in_run[$other]-}" && " ${_WIZARD_STEP_FOLLOWS[$step]} " == *" $other "* ]]; then
+          why+=" $other"
+        fi
+      done
+      _WIZARD_FOLLOWED[$step]="${why# }"
+    fi
+  done
 }
 
 #######################################

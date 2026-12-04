@@ -26,7 +26,7 @@ $_WIZARD_PROJECT_NAME · asistente de instalación (wizard $(_wizard_version))
 Uso: $script [opciones] [orden | paso…]
 
   $script                    asistente completo
-  $script <paso> [<paso>…]   solo esos pasos; el $WIZARD_ENV_FILE se reescribe entero
+  $script <paso> [<paso>…]   solo esos pasos y los que dependen de ellos; el $WIZARD_ENV_FILE se reescribe entero
 
 Órdenes:
   check                valida sin cambiar nada; código 1 si algo falla

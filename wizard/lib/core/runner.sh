@@ -103,6 +103,29 @@ _wizard_runner_banner() {
   fi
 }
 
+#######################################
+# Says which steps a partial run added (wizard_follows) and why.
+#######################################
+_wizard_runner_followers_notice() {
+  local step name why last
+  for step in "${_WIZARD_REQUESTED_STEPS[@]}"; do
+    why="${_WIZARD_FOLLOWED[$step]-}"
+    if [[ -z "$why" ]]; then
+      continue
+    fi
+    name="«$step»"
+    if [[ "${_WIZARD_STEP_TITLE[$step]}" != "$step" ]]; then
+      name+=" (${_WIZARD_STEP_TITLE[$step]})"
+    fi
+    why="«${why// /», «}»"
+    if [[ "$why" == *", "* ]]; then
+      last="${why##*, }"
+      why="${why%, *} y $last"
+    fi
+    wizard_info "Se añade el paso $name porque depende de $why."
+  done
+}
+
 # --regenerate=A,B is checked before anything is asked.
 _wizard_runner_check_regenerate() {
   local item
@@ -295,9 +318,13 @@ _wizard_runner_run() {
   local step note checks_failed=0
 
   _wizard_steps_load
+  if (( _WIZARD_PARTIAL )); then
+    _wizard_steps_add_followers
+  fi
   _wizard_schema_require
   _wizard_runner_check_regenerate
   _wizard_runner_banner
+  _wizard_runner_followers_notice
 
   _WIZARD_PHASE="preflight"
   for step in "${_WIZARD_REQUESTED_STEPS[@]}"; do

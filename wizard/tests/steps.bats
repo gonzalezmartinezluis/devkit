@@ -114,6 +114,103 @@ STEP
   assert_output_contains "El paso «alpha» tiene que ir después de «beta» en wizard_steps."
 }
 
+# Steps that log each phase, for the tests of wizard_follows. Each
+# argument is "name [step it follows...]".
+# Usage: logging_steps "alpha" "beta alpha" ...
+logging_steps() {
+  local spec name follows
+  for spec in "$@"; do
+    read -r name follows <<< "$spec"
+    step "$name" <<STEP
+wizard_step_title "Paso $name"
+${follows:+wizard_follows $follows}
+${name}_preflight() { echo "preflight $name"; }
+${name}_ask() { echo "ask $name"; }
+${name}_summary() { echo "summary $name"; }
+${name}_apply() { echo "apply $name"; }
+${name}_check() { echo "check $name"; }
+STEP
+  done
+}
+
+@test "wizard_follows: a partial run also runs the steps that follow a requested one, transitively, in the order of wizard_steps" {
+  STEPS="alpha beta gamma delta epsilon vars"
+  setup_project
+  printf 'A=1\n' > .env.schema
+  # beta follows alpha; gamma follows beta (and a step not in the list);
+  # epsilon follows gamma and alpha; delta follows nothing.
+  logging_steps "alpha" "beta alpha" "gamma beta not-listed" "delta" "epsilon gamma alpha"
+  run ./env.sh --yes alpha
+  assert_success
+  assert_output_contains "Se añade el paso «beta» (Paso beta) porque depende de «alpha»."
+  assert_output_contains "Se añade el paso «gamma» (Paso gamma) porque depende de «beta»."
+  assert_output_contains "Se añade el paso «epsilon» (Paso epsilon) porque depende de «alpha» y «gamma»."
+  refute_output_contains "«delta»"
+  # The notice comes at the start, before anything runs.
+  [[ "$(grep -n 'Se añade el paso «epsilon»' <<< "$output" | cut -d: -f1)" -lt "$(grep -n '^preflight alpha$' <<< "$output" | cut -d: -f1)" ]]
+  run grep -E '^(preflight|ask|summary|apply|check) ' <<< "$output"
+  assert_equal "$output" "preflight alpha
+preflight beta
+preflight gamma
+preflight epsilon
+ask alpha
+ask beta
+ask gamma
+ask epsilon
+summary alpha
+summary beta
+summary gamma
+summary epsilon
+apply alpha
+apply beta
+apply gamma
+apply epsilon
+check alpha
+check beta
+check gamma
+check delta
+check epsilon"
+  # It goes one way only: asking for gamma runs gamma and what follows it.
+  run ./env.sh --yes gamma
+  assert_success
+  run grep -E '^apply ' <<< "$output"
+  assert_equal "$output" "apply gamma
+apply epsilon"
+  # A step that follows nothing in the run adds nothing.
+  run ./env.sh --yes delta
+  assert_success
+  refute_output_contains "Se añade el paso"
+  run grep -E '^apply ' <<< "$output"
+  assert_equal "$output" "apply delta"
+}
+
+@test "wizard_follows: the order is that of wizard_steps, even before the step it follows; a complete run is the same as without it" {
+  STEPS="alpha beta vars"
+  setup_project
+  printf 'A=1\n' > .env.schema
+  # alpha follows beta, which comes after it: wizard_follows does not ask
+  # for an order (that is wizard_after).
+  logging_steps "alpha beta" "beta"
+  run ./env.sh --yes beta
+  assert_success
+  assert_output_contains "Se añade el paso «alpha» (Paso alpha) porque depende de «beta»."
+  run grep -E '^apply ' <<< "$output"
+  assert_equal "$output" "apply alpha
+apply beta"
+  # A complete run: every step once, in order, and no notice.
+  run ./env.sh --yes
+  assert_success
+  refute_output_contains "Se añade el paso"
+  run grep -E '^apply ' <<< "$output"
+  assert_equal "$output" "apply alpha
+apply beta"
+  # A step without a title is named once.
+  sed -i '/wizard_step_title/d' setup/alpha.sh
+  run ./env.sh --yes beta
+  assert_success
+  assert_output_contains "Se añade el paso «alpha» porque depende de «beta»."
+}
+
 @test "wizard_needs_command: every missing command is reported before anything runs" {
   step alpha <<'STEP'
 wizard_needs_command bash no-such-tool-a
@@ -141,6 +238,8 @@ STEP
   wz 'wizard_after x'
   assert_failure 1
   wz 'wizard_needs_command x'
+  assert_failure 1
+  wz 'wizard_follows x'
   assert_failure 1
 }
 
