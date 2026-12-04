@@ -1,0 +1,15 @@
+# Activar la observabilidad (Grafana con los registros de los servicios)
+# @type=boolean
+OBSERVABILITY_ENABLED=false
+
+# Puerto de Grafana
+# @type=port
+GRAFANA_PORT=3000
+
+# Contraseña del administrador de Grafana
+# @sensitive @generate=password(24)
+GRAFANA_PASSWORD=
+
+# Grupo del socket de Docker, para que el recolector lea los registros
+# @computed @type=number
+DOCKER_GID=
