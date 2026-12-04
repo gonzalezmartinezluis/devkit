@@ -24,7 +24,7 @@ Las iteraciones 1 a 5 se hicieron sobre un árbol sin commits. Los commits se hi
 
 Desde la iteración 5.1 vale de nuevo la regla de la parte B: una rama por iteración, desde `main` (o desde esta rama, mientras no se fusione).
 
-- `feat/wizard-5.1-follows`, desde `feat/wizard-1-5-core-modules`, sin fusionar ni subir: tres commits (abajo), cada uno con `tests/run.sh` pasado sobre su propio árbol.
+- `feat/wizard-5.1-follows`, desde `feat/wizard-1-5-core-modules`, sin fusionar ni subir: cuatro commits (abajo), cada uno con `tests/run.sh` pasado sobre su propio árbol.
 
 ## Iteración 5.1 · `wizard_follows` (0.5.1)
 
@@ -54,8 +54,9 @@ Total: 442 pruebas (5 nuevas); ShellCheck sin avisos en 60 ficheros.
 
 ### Pendiente de esta iteración
 
-1. **Por confirmar**: D64 (sin orden implícito, `preflight` de los añadidos, texto del aviso) y D65 (mensajes de `tls_check` y de la nota de pruebas; `reload` de la demo y del ejemplo con `wizard_follows`, que no estaba en la definición).
-2. Sigue pendiente lo de la iteración 5: la imagen de certbot contra Docker Hub antes de la 1.0 y una pasada de la demo con Docker real.
+1. **Confirmadas por Luis**: D64 (sin orden implícito, `preflight` de los añadidos, texto del aviso) y D65 (mensajes de `tls_check` y de la nota de pruebas; `reload` de la demo y del ejemplo con `wizard_follows`).
+2. Sigue pendiente lo de la iteración 5: la imagen de certbot contra Docker Hub antes de la 1.0 y una pasada de la demo con Docker real (Luis la hará).
+3. El documento del proyecto en claude.ai (`claude/wizard-build-prompt.md`) era la especificación inicial, sin los cambios desde la iteración 1: se ha sustituido por este `build-prompt.md`.
 
 ### Cambios hechos en `build-prompt.md`
 
@@ -88,6 +89,7 @@ En `feat/wizard-5.1-follows`:
 1. `feat(wizard): add wizard_follows to run the steps that depend on a requested one`: núcleo y `tests/steps.bats`.
 2. `feat(wizard): make letsencrypt, java-keystore and the demo's reload follow tls`: módulos, demo y sus pruebas.
 3. `docs(wizard): document wizard_follows and release 0.5.1`: documentación, `CHANGELOG.md` y `VERSION`.
+4. `docs(wizard): record the confirmation of D64 and D65`.
 
 ## Iteración 5 · Let's Encrypt, mTLS, almacenes de Java y GPU (0.5.0)
 
