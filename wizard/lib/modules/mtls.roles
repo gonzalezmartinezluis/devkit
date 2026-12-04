@@ -1,0 +1,13 @@
+# Exigir certificado de cliente (mTLS)
+# El servicio se atiende en un puerto propio y solo con un certificado firmado por la CA de clientes.
+# @type=boolean @required
+MTLS_ENABLED=false
+
+# Puerto con certificado de cliente (mTLS)
+# Un puerto, o IP:puerto para publicarlo solo en una interfaz. Sin mTLS queda en 127.0.0.1.
+# @type=publish
+MTLS_PORT=8443
+
+# Huellas SHA-256 de los certificados de cliente admitidos
+# @computed
+MTLS_CLIENT_FINGERPRINTS=
