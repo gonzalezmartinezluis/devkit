@@ -1,0 +1,348 @@
+# =============================================================================
+# Plusvalía municipal · despliegue:  ./env.sh  ·  make up  ·  make check  ·  make stop
+# La configuración, en el .env (lo escribe ./env.sh desde .env.example, con las claves generadas). Como en SensIA, las
+# claves llegan a cada servicio como variables: cada uno recibe solo las suyas. El desarrollo (make run) usa
+# este mismo fichero, con el .env de cada subproyecto (make dev-env) y backend-app/docker-compose.dev.yml.
+#
+# Ejecución local: solo «proxy» está expuesto a la red del anfitrión: HTTPS con el dominio del
+# .env (y HTTP para redirigir a HTTPS), como en SensIA, y HTTP solo en 127.0.0.1 para las herramientas. El resto de
+# servicios no tiene ningún acceso a la red del anfitrión, salvo «correo» (perfil «correo»), que solo envía
+# los enlaces para elegir la contraseña. Con el perfil «obs», además, Grafana en 127.0.0.1. Con el modelo
+# en Google Cloud Run (backend-llm/cloud-run.yml), extraccion-worker sale solo hacia ese servicio.
+# ./env.sh escribe COMPOSE_FILE en .env: este fichero más la aceleración de Ollama o Cloud Run.
+# Convive con el Compose de la prueba de concepto (proyecto «plusvalia») porque tiene otro nombre.
+# =============================================================================
+name: plusvalia-plataforma
+
+# Observabilidad opcional (perfil «obs», ./env.sh): Grafana, Loki y Alloy, en sus propias redes
+include:
+  - observability/docker-compose.yml
+
+
+# Bloques comunes
+
+# Todos los servicios: raíz de solo lectura, sin capacidades ni escalada, con los registros
+# rotados (10 ficheros de 10 MB por contenedor) y con límite de memoria y de procesos (CIS Docker 5.11 y 5.29).
+# Límites medidos con carga real el 27/11/2026 (banco de conversión con OCR y tres extracciones con gemma4:12b),
+# con margen de 4 veces o más sobre el pico: api 96 MiB y 12 procesos; conversion-worker 165 MiB (420 MiB en el
+# banco) y 7; extraccion-worker 104 MiB y 8; postgres 40 MiB y 18; proxy 9 MiB y 8 (más su tmpfs de subidas);
+# ollama 8,4 GiB y 73.
+x-base: &base
+  restart: unless-stopped
+  read_only: true
+  mem_limit: 512m
+  pids_limit: 128
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "10"
+
+# Los servicios con la imagen de backend-app: usuario sin privilegios y /tmp en memoria
+x-app: &app
+  <<: *base
+  user: "10001:10001"
+  tmpfs: [/tmp]
+
+# Dos imágenes de backend-app/Dockerfile: «api» (también las migraciones y el correo) y «worker» (con Tesseract)
+x-imagen-api: &imagen-api
+  build: {context: backend-app, target: api}
+  image: plusvalia-plataforma-api:local
+
+x-imagen-worker: &imagen-worker
+  build: {context: backend-app, target: worker}
+  image: plusvalia-plataforma-worker:local
+
+x-entorno-bd: &entorno-bd
+  PLUSVALIA_DB_HOST: postgres
+  PLUSVALIA_DB_NOMBRE: plusvalia
+  PLUSVALIA_LOG_NIVEL: ${PLUSVALIA_LOG_NIVEL:-INFO}
+
+x-entorno-app: &entorno-app
+  <<: *entorno-bd
+  PLUSVALIA_ALMACEN: /almacen
+  # Doble extracción con verificación (1: cada pasada dos veces; lo que la segunda no repite, en ámbar)
+  PLUSVALIA_DOBLE_EXTRACCION: ${PLUSVALIA_DOBLE_EXTRACCION:-0}
+
+# Arrancan con la base de datos sana y el esquema al día
+x-tras-migraciones: &tras-migraciones
+  postgres: {condition: service_healthy}
+  migraciones: {condition: service_completed_successfully}
+
+x-salud-trabajador: &salud-trabajador
+  test: ["CMD", "python", "-m", "plusvalia.worker.salud"]
+  interval: 10s
+  timeout: 5s
+  retries: 3
+  start_period: 15s
+
+
+# Servicios
+services:
+
+  # Único servicio expuesto a la red del anfitrión, y solo con las rutas de proxy/nginx.conf y proxy/rutas.conf.
+  # nginx sin privilegios con la pantalla compilada dentro (proxy/Dockerfile; Node solo al construir).
+  proxy:
+    <<: *base
+    mem_limit: 320m  # nginx (9 MiB medidos) y lo que ocupe su tmpfs, que cuenta como memoria del contenedor
+    pids_limit: 64
+    build: {context: ., dockerfile: proxy/Dockerfile}
+    image: plusvalia-plataforma-proxy:local
+    user: "101:101"  # usuario nginx de la imagen, sin privilegios
+    # El grupo dueño de local/certificados/publico/ (./env.sh): lee la clave (640) sin ser su dueño
+    group_add: ["${PLUSVALIA_GID_CERTIFICADOS:-101}"]
+    # nginx con el dominio del .env, sin los scripts de arranque de la imagen (reescriben la configuración)
+    entrypoint: ["/usr/local/bin/arranque.sh"]
+    environment:
+      PLUSVALIA_DOMINIO: ${PLUSVALIA_DOMINIO:-valia.tuorganismo.es}
+      PLUSVALIA_URL_PUBLICA: ${PLUSVALIA_URL_PUBLICA:-https://valia.tuorganismo.es}
+    # Temporales de nginx (M-08): cada subida, hasta 51 MB mientras llega; caben tres a la vez con margen, en memoria
+    # (nada de las escrituras queda en disco). Si se llena, esa petición falla; nginx sigue.
+    tmpfs: ["/tmp:uid=101,gid=101,size=256m"]
+    # HTTP (solo para redirigir a HTTPS y para Let's Encrypt) y HTTPS en todas las interfaces, como en SensIA; las
+    # herramientas de este equipo, por HTTP solo en 127.0.0.1. Otros puertos: PLUSVALIA_PUERTO_* en .env.
+    ports:
+      - "${PLUSVALIA_PUERTO_HTTP:-80}:8081"
+      - "${PLUSVALIA_PUERTO_HTTPS:-443}:8443"
+      - "127.0.0.1:${PLUSVALIA_PUERTO_LOCAL:-9090}:8080"
+    volumes:
+      # El certificado del dominio (certificado.pem y clave.pem), en solo lectura; la carpeta entera, para que una
+      # renovación (scripts/certbot.sh) la vea la recarga
+      - ${PLUSVALIA_DIR_CERTIFICADOS:-./local/certificados/publico}:/etc/nginx/certs:ro
+      # Los retos de Let's Encrypt que deja scripts/certbot.sh (vacío con los demás certificados)
+      - acme:/var/www/certbot:ro
+    networks: [frontal, anfitrion]  # solo llega a la api
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Sin puertos publicados: desde el equipo se llega a través de «proxy»
+  api:
+    <<: [*app, *imagen-api]
+    environment:
+      <<: *entorno-app
+      PLUSVALIA_DB_USUARIO: plusvalia_api
+      PLUSVALIA_DB_CLAVE: ${PLUSVALIA_CLAVE_PG_API:-}
+      # Configuración por defecto de los análisis nuevos; una petición puede pedir otra (p. ej. simulado)
+      PLUSVALIA_LLM: ${PLUSVALIA_LLM:-ollama}
+      PLUSVALIA_MODELO: ${PLUSVALIA_MODELO:-gemma4:12b}
+      # Testigo de servicio (rol «sistema») de las órdenes de make, los bancos y las comprobaciones
+      PLUSVALIA_TESTIGO_SISTEMA: ${PLUSVALIA_CLAVE_TESTIGO_SISTEMA:-}
+      # Correo (make configure-mail): si hay, y la dirección de los enlaces para elegir la contraseña
+      PLUSVALIA_CORREO_MODO: ${PLUSVALIA_CORREO_MODO:-ninguno}
+      PLUSVALIA_URL_PUBLICA: ${PLUSVALIA_URL_PUBLICA:-https://valia.tuorganismo.es}
+      # Revisión, sesiones y subidas (./env.sh pregunta los cuatro ojos); por defecto, los mismos valores que el código
+      PLUSVALIA_CUATRO_OJOS: ${PLUSVALIA_CUATRO_OJOS:-0}
+      PLUSVALIA_SESION_MINUTOS: ${PLUSVALIA_SESION_MINUTOS:-60}
+      PLUSVALIA_MAX_BYTES: ${PLUSVALIA_MAX_BYTES:-52428800}
+      PLUSVALIA_COOKIE_SEGURA: ${PLUSVALIA_COOKIE_SEGURA:-0}
+    volumes: ["almacen:/almacen"]  # guarda los PDF subidos
+    networks: [frontal, datos]  # la llama el proxy; ella, a postgres
+    depends_on: *tras-migraciones
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  conversion-worker:
+    <<: [*app, *imagen-worker]
+    mem_limit: 2g  # el OCR de páginas escaneadas a 250 ppp
+    pids_limit: 256  # Tesseract abre un hilo por núcleo
+    # Al pararlo (SIGTERM) suelta la conversión en curso sin gastar intento (M-07): tarda menos de un segundo, más
+    # hasta 5 s para conectar y otros 5 s para la sentencia si la base de datos va lenta. 30 s, con holgura.
+    stop_grace_period: 30s
+    environment:
+      <<: *entorno-app
+      PLUSVALIA_DB_USUARIO: plusvalia_worker
+      PLUSVALIA_DB_CLAVE: ${PLUSVALIA_CLAVE_PG_WORKER:-}
+      # pymupdf (por defecto: orientación y anexos) o pymupdf-poc (la PoC tal cual); se cambia en .env
+      PLUSVALIA_CONVERSOR: ${PLUSVALIA_CONVERSOR:-pymupdf}
+    volumes: ["almacen:/almacen"]  # lee los PDF y guarda documento.json y documento.md
+    networks: [datos]
+    depends_on: *tras-migraciones
+    healthcheck: *salud-trabajador
+
+  # Segmentación, extracción con el LLM y validación. Misma imagen, otro tipo de trabajo.
+  extraccion-worker:
+    <<: [*app, *imagen-worker]
+    stop_grace_period: 30s  # como conversion-worker: suelta el análisis en curso sin gastar intento (M-07)
+    environment:
+      <<: *entorno-app
+      PLUSVALIA_TRABAJO: analisis
+      PLUSVALIA_DB_USUARIO: plusvalia_extraccion
+      PLUSVALIA_DB_CLAVE: ${PLUSVALIA_CLAVE_PG_EXTRACCION:-}
+      # Ollama de este Compose, en la red «modelo»; la configuración de cada análisis va en su fila
+      PLUSVALIA_OLLAMA_URL: http://ollama:11434
+      PLUSVALIA_OLLAMA_TIMEOUT: "900"
+      PLUSVALIA_OLLAMA_KEEP_ALIVE: 30m
+    volumes: ["almacen:/almacen"]  # lee documento.json y guarda los artefactos del análisis
+    networks: [datos, modelo]  # el único que llega a ollama
+    depends_on: *tras-migraciones
+    healthcheck: *salud-trabajador
+
+  # Envía los correos que la API deja en la cola (solo los enlaces para elegir la contraseña), con un rol
+  # que solo ve esa tabla. Único servicio con salida a la red (red «salida»), sin puertos publicados ni almacén.
+  # Solo existe con el perfil «correo», que make configure-mail pone en COMPOSE_PROFILES.
+  correo:
+    <<: [*app, *imagen-api]
+    profiles: [correo]
+    command: ["python", "-m", "plusvalia.correo"]
+    environment:
+      <<: *entorno-bd
+      PLUSVALIA_DB_USUARIO: plusvalia_correo
+      PLUSVALIA_DB_CLAVE: ${PLUSVALIA_CLAVE_PG_CORREO:-}
+      PLUSVALIA_CORREO_MODO: ${PLUSVALIA_CORREO_MODO:-ninguno}
+      PLUSVALIA_CORREO_SERVIDOR: ${PLUSVALIA_CORREO_SERVIDOR:-}
+      PLUSVALIA_CORREO_PUERTO: ${PLUSVALIA_CORREO_PUERTO:-587}
+      PLUSVALIA_CORREO_TLS: ${PLUSVALIA_CORREO_TLS:-}
+      PLUSVALIA_CORREO_USUARIO: ${PLUSVALIA_CORREO_USUARIO:-}
+      PLUSVALIA_CORREO_REMITENTE: ${PLUSVALIA_CORREO_REMITENTE:-}
+      PLUSVALIA_CORREO_NOMBRE: ${PLUSVALIA_CORREO_NOMBRE:-Plusvalía municipal}
+      PLUSVALIA_CORREO_OAUTH_CONCESION: ${PLUSVALIA_CORREO_OAUTH_CONCESION:-}
+      PLUSVALIA_CORREO_OAUTH_URL: ${PLUSVALIA_CORREO_OAUTH_URL:-}
+      PLUSVALIA_CORREO_OAUTH_CLIENTE: ${PLUSVALIA_CORREO_OAUTH_CLIENTE:-}
+      PLUSVALIA_CORREO_OAUTH_SCOPE: ${PLUSVALIA_CORREO_OAUTH_SCOPE:-}
+      # Contraseña SMTP, secreto de cliente y testigo de refresco (./env.sh correo)
+      PLUSVALIA_CORREO_CLAVE: ${PLUSVALIA_CORREO_CLAVE:-}
+      PLUSVALIA_CORREO_OAUTH_SECRETO: ${PLUSVALIA_CORREO_OAUTH_SECRETO:-}
+      PLUSVALIA_CORREO_OAUTH_REFRESCO: ${PLUSVALIA_CORREO_OAUTH_REFRESCO:-}
+    networks: [datos, salida]
+    depends_on: *tras-migraciones
+    healthcheck:
+      <<: *salud-trabajador
+      # Un envío (con su testigo de OAuth2) puede tardar hasta un minuto sin latir
+      test: ["CMD", "env", "PLUSVALIA_LATIDO_MAX_S=90", "python", "-m", "plusvalia.worker.salud"]
+
+  # Aplica las migraciones pendientes (backend-app/migraciones) y, con la base sin usuarios, da de alta al administrador
+  # inicial; después termina. La api y los trabajadores esperan a que acabe.
+  migraciones:
+    <<: [*app, *imagen-api]
+    restart: "no"
+    command: ["sh", "-c", "alembic upgrade head && python -m plusvalia.usuarios inicial"]
+    environment:
+      <<: *entorno-app
+      PLUSVALIA_DB_USUARIO: plusvalia_admin
+      PLUSVALIA_DB_CLAVE: ${PLUSVALIA_CLAVE_PG_ADMIN:-}
+      # El administrador inicial (./env.sh); su contraseña la genera la instalación y se cambia al entrar
+      PLUSVALIA_ADMIN_USUARIO: ${PLUSVALIA_ADMIN_USUARIO:-admin}
+      PLUSVALIA_ADMIN_NOMBRE: ${PLUSVALIA_ADMIN_NOMBRE:-Administrador}
+      PLUSVALIA_ADMIN_CLAVE: ${PLUSVALIA_CLAVE_ADMIN_INICIAL:-}
+    networks: [datos]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  # Los roles de cada servicio los crea backend-db/initdb/10-roles.sh; el esquema, «migraciones»
+  postgres:
+    <<: *base
+    mem_limit: 1g
+    pids_limit: 256  # un proceso por conexión
+    # postgres:18.7-alpine sin gosu y con los paquetes al día (backend-db/Dockerfile)
+    build: {context: backend-db}
+    image: plusvalia-plataforma-postgres:local
+    user: "70:70"  # usuario postgres de la imagen alpine
+    # Quién entra y cómo, con backend-db/pg_hba.conf y no con el que initdb dejó en el volumen (vale también con la
+    # base ya creada): el superusuario «postgres», solo por el socket (docker compose exec); los servicios, por la red
+    # «datos» y con su clave (M-16)
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PLUSVALIA_CLAVE_PG_SUPERUSUARIO:-}
+      POSTGRES_DB: plusvalia
+      PGDATA: /var/lib/postgresql/18/docker
+      # Las de cada rol, para 10-roles.sh (al crear la base y en cada make up o make run)
+      PLUSVALIA_CLAVE_PG_ADMIN: ${PLUSVALIA_CLAVE_PG_ADMIN:-}
+      PLUSVALIA_CLAVE_PG_API: ${PLUSVALIA_CLAVE_PG_API:-}
+      PLUSVALIA_CLAVE_PG_WORKER: ${PLUSVALIA_CLAVE_PG_WORKER:-}
+      PLUSVALIA_CLAVE_PG_EXTRACCION: ${PLUSVALIA_CLAVE_PG_EXTRACCION:-}
+      PLUSVALIA_CLAVE_PG_CORREO: ${PLUSVALIA_CLAVE_PG_CORREO:-}
+    tmpfs:
+      - /var/run/postgresql:uid=70,gid=70
+      - /tmp:uid=70,gid=70
+    volumes:
+      - pgdatos:/var/lib/postgresql
+      - ./backend-db/initdb:/docker-entrypoint-initdb.d:ro
+      - ./backend-db/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    networks: [datos]
+    healthcheck:
+      # Por TCP: durante la inicialización el servidor temporal solo escucha en el socket. Con un rol de servicio y sin
+      # clave: basta con que el servidor pida la clave (el superusuario, por TCP, lo rechaza pg_hba.conf)
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=plusvalia_api", "--dbname=plusvalia"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+  # Ollama solo en la red «modelo» (sin acceso a la red del anfitrión), sin puertos publicados y con los
+  # modelos en solo lectura. Solo lo usa extraccion-worker, el otro servicio de esa red. Esta es la base común, sin
+  # gráfica (CPU); la aceleración la añade un fichero de backend-llm/local/ (rocm, vulkan, nvidia o cpu) que ./env.sh
+  # pone en COMPOSE_FILE: solo los dispositivos y los grupos de cada caso, sin capacidades. Con Cloud Run
+  # (backend-llm/cloud-run.yml) no arranca. Versión: backend-llm/VERSION.
+  ollama:
+    <<: *base
+    mem_limit: 32g  # el modelo cargado (gemma4:12b, 8,4 GiB) con margen para el contexto y uno mayor
+    pids_limit: 1024
+    # Por resumen (sha256): el de la etiqueta 0.40.17 el 30/11/2026. Al cambiar de versión: VERSION, esta línea y la
+    # de local/rocm.yml, cada una con el resumen de su etiqueta (docker buildx imagetools inspect <imagen:etiqueta>).
+    image: ollama/ollama:0.40.17@sha256:ccc42bcd3d5fcf7ab0d532b300382154e1a4da56fc666bdb313b78ebdd912754
+    user: "10002:10002"
+    environment:
+      HOME: /tmp  # su clave propia (id_ed25519) va al tmpfs
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_MODELS: /modelos
+      OLLAMA_NO_CLOUD: "1"  # modo solo local: ni modelos ni búsquedas en la nube de Ollama
+      OLLAMA_NOPRUNE: "1"  # no tocar los modelos al arrancar (están en solo lectura)
+      OLLAMA_FLASH_ATTENTION: "0"
+      OLLAMA_KV_CACHE_TYPE: f16
+      OLLAMA_CONTEXT_LENGTH: "32768"
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+    tmpfs: ["/tmp:uid=10002,gid=10002"]
+    volumes: ["modelos:/modelos:ro"]
+    networks: [modelo]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+
+networks:
+  # Tres redes internas (M-16): sin puerta de enlace y, en modo «isolated» (Docker ≥ 28), sin dirección del anfitrión
+  # en el puente. Ningún acceso a la red del anfitrión; cada servicio solo ve (y resuelve por nombre) a los de sus
+  # redes.
+  #   frontal  proxy → api (8000)
+  #   datos    api, conversion-worker, extraccion-worker, correo y migraciones → postgres (5432)
+  #   modelo   extraccion-worker → ollama (11434)
+  frontal: &red-interna
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  datos: *red-interna
+  modelo: *red-interna
+  # Solo para publicar «proxy» en el anfitrión. Sin NAT (enmascaramiento): no sale más allá del anfitrión.
+  anfitrion:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+  # Solo para «correo»: con NAT, para llegar al servidor de correo del organismo o del proveedor.
+  salida:
+
+volumes:
+  pgdatos:
+  # Ficheros por SHA-256; la imagen crea /almacen del usuario 10001 y Docker copia ese dueño
+  almacen:
+  # Retos de Let's Encrypt (scripts/certbot.sh los escribe; el proxy los sirve en /.well-known/acme-challenge/)
+  acme:
+  # Modelos de Ollama: se llena una vez con «make model-copy» (desde el volumen de la antigua PoC, sin red) o
+  # «make model-pull»; Ollama lo monta en solo lectura
+  modelos:

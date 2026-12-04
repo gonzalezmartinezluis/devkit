@@ -1,0 +1,442 @@
+name: minerva
+
+include:
+  - observability/docker-compose.yml
+
+x-base: &base
+  restart: unless-stopped
+  security_opt:
+    - "no-new-privileges:true"
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "10"
+
+x-app: &app
+  <<: *base
+  image: minerva-chatbot:local
+  pull_policy: never
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs:
+    - /tmp
+  environment: &app-env
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_KEY: ${APP_KEY:?Falta APP_KEY en .env}
+    APP_URL: ${APP_URL:?Falta APP_URL en .env}
+    LOG_CHANNEL: stderr
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    ZONA_HORARIA: ${ZONA_HORARIA:-Europe/Madrid}
+    CONSERVACION_DIAS: ${CONSERVACION_DIAS:-}
+    CONSERVACION_ACCESOS_DIAS: ${CONSERVACION_ACCESOS_DIAS:-}
+    DB_CONNECTION: mariadb
+    DB_HOST: db
+    DB_PORT: "3306"
+    DB_DATABASE: ${DB_DATABASE:?Falta DB_DATABASE en .env}
+    DB_USERNAME: ${DB_USERNAME:?Falta DB_USERNAME en .env}
+    DB_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env}
+    SESSION_DRIVER: database
+    SESSION_SECURE_COOKIE: "true"
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+    ALTCHA_ACTIVO: ${ALTCHA_ACTIVO:-true}
+    ALTCHA_COSTE: ${ALTCHA_COSTE:-1000}
+    ALTCHA_DIFICULTAD: ${ALTCHA_DIFICULTAD:-5000}
+    DOBLE_FACTOR: ${DOBLE_FACTOR:-true}
+    LLM_ACTIVO: ${LLM_ACTIVO:-true}
+
+x-reverb-env: &reverb-env
+  BROADCAST_CONNECTION: reverb
+  REVERB_APP_ID: ${REVERB_APP_ID:?Falta REVERB_APP_ID en .env}
+  REVERB_APP_KEY: ${REVERB_APP_KEY:?Falta REVERB_APP_KEY en .env}
+  REVERB_APP_SECRET: ${REVERB_APP_SECRET:?Falta REVERB_APP_SECRET en .env}
+  REVERB_HOST: reverb
+  REVERB_PORT: "8080"
+  REVERB_SCHEME: http
+  REVERB_SERVER_HOST: 0.0.0.0
+  REVERB_SERVER_PORT: "8080"
+  REVERB_PUBLIC_PORT: ""
+  REVERB_ALLOWED_ORIGINS: ${DOMAIN_NAME:?Falta DOMAIN_NAME en .env}
+
+x-correo-env: &correo-env
+  MAIL_MAILER: ${MAIL_MAILER:-log}
+  MAIL_SCHEME: ${MAIL_SCHEME:-}
+  MAIL_HOST: ${MAIL_HOST:-}
+  MAIL_PORT: ${MAIL_PORT:-}
+  MAIL_USERNAME: ${MAIL_USERNAME:-}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+  MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Chatbot}
+  MAIL_OAUTH_GRANT: ${MAIL_OAUTH_GRANT:-}
+  MAIL_OAUTH_TOKEN_URL: ${MAIL_OAUTH_TOKEN_URL:-}
+  MAIL_OAUTH_CLIENT_ID: ${MAIL_OAUTH_CLIENT_ID:-}
+  MAIL_OAUTH_CLIENT_SECRET: ${MAIL_OAUTH_CLIENT_SECRET:-}
+  MAIL_OAUTH_REFRESH_TOKEN: ${MAIL_OAUTH_REFRESH_TOKEN:-}
+  MAIL_OAUTH_SCOPE: ${MAIL_OAUTH_SCOPE:-}
+
+# La app y el programador hablan con el generador (perfil generador)
+x-generador-env: &generador-env
+  GENERADOR_ACTIVO: ${GENERADOR_ACTIVO:-false}
+  GENERADOR_URL: http://generador:8000
+  GENERADOR_TOKEN: ${GENERADOR_TOKEN:-}
+  GENERADOR_MAX_PAGINAS: ${GENERADOR_MAX_PAGINAS:-200}
+  GENERADOR_MAX_MB: ${GENERADOR_MAX_MB:-20}
+
+x-motor-env: &motor-env
+  LLM_SERVICE_URL: http://llm:8000/v1
+  LLM_API_TOKEN: ${LLM_API_TOKEN:?Falta LLM_API_TOKEN en .env}
+  LLM_PROMPT_VERSION: ${LLM_PROMPT_VERSION:-v9}
+  LLM_RAG_FRAGMENTS: ${LLM_RAG_FRAGMENTS:-8}
+  LLM_PROMPT_RAG_VERSION: ${LLM_PROMPT_RAG_VERSION:-v10}
+  LLM_COBERTURA: ${LLM_COBERTURA:-true}
+  LLM_PROMPT_COBERTURA_VERSION: ${LLM_PROMPT_COBERTURA_VERSION:-cobertura-v2}
+  LLM_PROMPT_CONVERSACION_VERSION: ${LLM_PROMPT_CONVERSACION_VERSION:-conversacion-v1}
+  LLM_PROMPT_INTERNO_VERSION: ${LLM_PROMPT_INTERNO_VERSION:-interno-v3}
+  LLM_CALLS_PER_MINUTE_IP: ${LLM_CALLS_PER_MINUTE_IP:-30}
+  LLM_CONCURRENT_PER_IP: ${LLM_CONCURRENT_PER_IP:-2}
+  LLM_CONCURRENT_TOTAL: ${LLM_CONCURRENT_TOTAL:-4}
+  LLM_ESTADO_MINUTOS: ${LLM_ESTADO_MINUTOS:-5}
+  LLM_ESTADO_REVISAR_MINUTOS: ${LLM_ESTADO_REVISAR_MINUTOS:-15}
+
+networks:
+  web:
+  datos:
+    internal: true
+  salida:
+  motor:
+    internal: true
+  llm:
+    internal: true
+  generador:
+    internal: true
+  salida-generador:
+  salida-llm:
+    ipam:
+      config:
+        - subnet: ${LLM_SUBRED:-172.31.250.0/24}
+
+x-tras-migrar: &tras-migrar
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+
+  proxy:
+    <<: *base
+    build:
+      context: ./proxy
+      additional_contexts:
+        app: service:app
+    image: minerva-proxy:local
+    networks: [web]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:uid=101,gid=101,mode=0755
+      - /etc/nginx/conf.d:uid=101,gid=101,mode=0755
+    ports:
+      - "${PROXY_ESCUCHA_HTTP:-0.0.0.0:${PORT_PROXY_HTTP:-80}}:8080"
+      - "${PROXY_ESCUCHA_HTTPS:-0.0.0.0:${PORT_PROXY_HTTPS:-443}}:8443"
+    environment:
+      DOMAIN_NAME: ${DOMAIN_NAME:?Falta DOMAIN_NAME en .env}
+      CERT_FILE: ${CERT_FILE:?Falta CERT_FILE en .env}
+      KEY_FILE: ${KEY_FILE:?Falta KEY_FILE en .env}
+      PORT_PROXY_HTTPS: ${PORT_PROXY_HTTPS:-443}
+      PROXY_DELANTE: ${PROXY_DELANTE:-no}
+      WIDGET_FRAME_ANCESTORS: ${WIDGET_FRAME_ANCESTORS:-}
+    volumes:
+      - ${PKI_DIR:-../pki}/publico:/etc/nginx/certs:ro
+      - subidas:/srv/subidas:ro
+      - acme-webroot:/var/www/certbot:ro
+      - fpm-socket:/run/php-fpm
+    group_add:
+      - "${CERTS_GID:?Falta CERTS_GID en .env}"
+      - "33"
+    depends_on:
+      app:
+        condition: service_healthy
+      reverb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+
+  app:
+    <<: [*app, *tras-migrar]
+    build:
+      context: ./chatbot
+    pull_policy: missing
+    networks: [datos, salida, llm, generador]
+    environment:
+      <<: [*app-env, *reverb-env, *correo-env, *motor-env, *generador-env]
+    volumes:
+      - subidas:/var/www/html/storage/app/public
+      - privado:/var/www/html/storage/app/private
+      - fpm-socket:/run/php-fpm
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@stream_socket_client('unix:///run/php-fpm/fpm.sock') ? 0 : 1);"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  queue:
+    <<: [*app, *tras-migrar]
+    networks: [datos, salida, llm]
+    environment:
+      <<: [*app-env, *correo-env, *motor-env]
+    command: ["php", "artisan", "queue:work", "--tries=3", "--max-time=3600"]
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  scheduler:
+    <<: [*app, *tras-migrar]
+    networks: [datos, generador]
+    environment:
+      <<: [*app-env, *reverb-env, *generador-env]
+    volumes:
+      - privado:/var/www/html/storage/app/private
+    command: ["php", "artisan", "schedule:work"]
+    stop_signal: SIGTERM
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  reverb:
+    <<: [*app, *tras-migrar]
+    networks: [web, datos]
+    environment:
+      <<: [*app-env, *reverb-env]
+    command: ["php", "artisan", "reverb:start"]
+    stop_signal: SIGTERM
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 8080) ? 0 : 1);"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  migrate:
+    <<: *app
+    restart: "no"
+    networks: [datos]
+    command: ["sh", "-c", "php artisan migrate --force && php artisan db:seed --class=ProduccionSeeder --force && php artisan db:seed --class=EjemploInicialSeeder --force"]
+    volumes:
+      - subidas:/var/www/html/storage/app/public
+    environment:
+      <<: *app-env
+      ADMIN_NAME: ${ADMIN_NAME:-Administrador}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  llm:
+    <<: *base
+    profiles: [llm]
+    build:
+      context: ./llm-service
+    image: minerva-llm:local
+    pull_policy: missing
+    networks: [salida-llm, motor, llm]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      LLM_API_TOKEN: ${LLM_API_TOKEN:?Falta LLM_API_TOKEN en .env}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_CONTEXT_TOKENS: ${LLM_CONTEXT_TOKENS:-16384}
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-none}
+      LLM_MAX_CONCURRENT: ${LLM_CONCURRENT_TOTAL:-4}
+      LLM_TIMEOUT_SECONDS: ${LLM_SERVICE_TIMEOUT_SECONDS:-55}
+      LLM_GENERADOR_TIMEOUT_SECONDS: ${LLM_GENERADOR_TIMEOUT_SECONDS:-600}
+      LLM_PRELOAD: ${LLM_PRELOAD:-}
+      LLM_KEEP_WARM_MINUTES: ${LLM_KEEP_WARM_MINUTES:-}
+      LLM_CHECK_LOADED: ${LLM_CHECK_LOADED:-}
+      EMBEDDINGS_MODEL: ${EMBEDDINGS_MODEL:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      OLLAMA_AUTH: ${OLLAMA_AUTH:-ninguna}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/gcp-key.json
+    volumes:
+      - ${GCP_KEY_FILE:-/dev/null}:/run/secrets/gcp-key.json:ro
+    group_add:
+      - "${CERTS_GID:?Falta CERTS_GID en .env}"
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  generador:
+    <<: *base
+    profiles: [generador]
+    build:
+      context: ./generador
+    image: minerva-generador:local
+    pull_policy: missing
+    networks: [salida-generador, generador, llm]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      GENERADOR_TOKEN: ${GENERADOR_TOKEN:-}
+      GENERADOR_REDES_INTERNAS: ${GENERADOR_REDES_INTERNAS:-}
+      GENERADOR_IGNORAR_ROBOTS: ${GENERADOR_IGNORAR_ROBOTS:-}
+      GENERADOR_MAX_PAGINAS: ${GENERADOR_MAX_PAGINAS:-200}
+      GENERADOR_MAX_MB: ${GENERADOR_MAX_MB:-20}
+      GENERADOR_PAUSA_MS: ${GENERADOR_PAUSA_MS:-1000}
+      GENERADOR_RETENCION_DIAS: ${GENERADOR_RETENCION_DIAS:-7}
+      GENERADOR_LLM_URL: ${GENERADOR_LLM_URL:-http://llm:8000/v1}
+      LLM_API_TOKEN: ${LLM_API_TOKEN:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - generador-datos:/datos
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+
+  ollama:
+    <<: *base
+    profiles: [ollama]
+    build:
+      context: ./ollama/local
+    image: minerva-ollama:local
+    pull_policy: missing
+    networks: [motor]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_CONTEXT_LENGTH: ${LLM_CONTEXT_TOKENS:-16384}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+      OLLAMA_NUM_PARALLEL: ${LLM_CONCURRENT_TOTAL:-4}
+    volumes:
+      - ollama-modelos:/ollama
+    depends_on:
+      ollama-descarga:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  ollama-descarga:
+    <<: *base
+    profiles: [ollama]
+    restart: "no"
+    image: minerva-ollama:local
+    pull_policy: never
+    networks: [salida]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_NO_CLOUD: "1"
+      LLM_MODEL: ${LLM_MODEL:-}
+      EMBEDDINGS_MODEL: ${EMBEDDINGS_MODEL:-}
+    volumes:
+      - ollama-modelos:/ollama
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        ollama serve >/tmp/ollama.log 2>&1 &
+        i=0
+        until ollama list >/dev/null 2>&1; do
+          i=$$((i + 1)); [ "$$i" -lt 60 ] || { cat /tmp/ollama.log; exit 1; }; sleep 1
+        done
+        for m in "$$LLM_MODEL" "$$EMBEDDINGS_MODEL"; do
+          [ -n "$$m" ] || continue
+          if ollama show "$$m" >/dev/null 2>&1; then
+            echo "Ya está en el volumen: $$m"
+          else
+            echo "Descargando $$m..."
+            ollama pull "$$m"
+          fi
+        done
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  db:
+    <<: *base
+    image: mariadb:12.3.3-noble@sha256:d46e102fa8b9b72bfcdeb56f9dd538742092119dc8b11f31fe662605cd234cd9
+    user: "999:999"              # mysql
+    networks: [datos]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/mysqld:uid=999,gid=999,mode=0755
+    environment:
+      MARIADB_DATABASE: ${DB_DATABASE:?Falta DB_DATABASE en .env}
+      MARIADB_USER: ${DB_USERNAME:?Falta DB_USERNAME en .env}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+volumes:
+  ollama-modelos:
+  generador-datos:
+  privado:
+  db-data:
+  subidas:
+  acme-webroot:
+  fpm-socket:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=33,gid=33,mode=0750,size=1m"
