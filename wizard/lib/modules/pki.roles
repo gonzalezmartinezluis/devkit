@@ -1,0 +1,8 @@
+# Carpeta de la PKI: claves de las CA, certificado del dominio y certificados de los servicios
+# Ruta absoluta. La calcula el asistente a partir de WIZARD_PKI_DIR.
+# @computed
+PKI_DIR=
+
+# Grupo de la carpeta de la PKI, con el que los contenedores leen los certificados
+# @computed @type=number
+CERTS_GID=
