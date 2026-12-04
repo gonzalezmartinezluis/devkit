@@ -1,6 +1,6 @@
 # Contrato de un paso
 
-Referencia de lo que wizard 0.5.0 ofrece a un paso: el fichero, sus funciones, la API y el ciclo en el que se le llama. Un módulo es un paso reutilizable que viene con wizard; lo propio de un proyecto se escribe con este mismo contrato.
+Referencia de lo que wizard 0.5.1 ofrece a un paso: el fichero, sus funciones, la API y el ciclo en el que se le llama. Un módulo es un paso reutilizable que viene con wizard; lo propio de un proyecto se escribe con este mismo contrato.
 
 ## El fichero
 
@@ -24,9 +24,21 @@ Fuera de las funciones, el fichero solo declara:
 | `wizard_step_title "…"` | Título en las cabeceras y en la ayuda |
 | `wizard_requires PASO…` | Esos pasos tienen que estar en la lista, en cualquier posición |
 | `wizard_after PASO…` | Si alguno está en la lista, tiene que ir antes que este |
+| `wizard_follows PASO…` | Si una ejecución parcial pide alguno, este se ejecuta también (ver abajo) |
 | `wizard_needs_command ORDEN…` | Órdenes que deben estar instaladas; se comprueba al arrancar |
 
 Un módulo puede además dar valor por defecto a sus ajustes (`: "${WIZARD_X:=valor}"`) y hacer depender una declaración de un ajuste (`observability` declara `wizard_requires compose` solo si usa un perfil).
+
+### `wizard_follows`
+
+Para un paso que tiene que rehacer algo cuando cambia lo que hace otro. `letsencrypt` declara `wizard_follows tls`: `./env.sh tls` ejecuta también `letsencrypt`, que pide el certificado si se ha elegido Let's Encrypt. `java-keystore` declara `wizard_follows tls letsencrypt mtls`: tras `./env.sh tls`, el keystore se rehace con el certificado nuevo.
+
+- Solo cuenta en una ejecución parcial (`./env.sh <paso>…`). En una completa ya se ejecutan todos.
+- El paso añadido se ejecuta entero (`preflight`, `ask`, `summary` y `apply`), en su sitio de `wizard_steps`, como si se hubiera pedido. `wizard_is_partial` sigue siendo verdad.
+- Es transitiva: si `java-keystore` sigue a `letsencrypt` y `letsencrypt` a `tls`, `./env.sh tls` añade los dos.
+- Va en un solo sentido: `./env.sh letsencrypt` no añade `tls`.
+- Los pasos que no están en la lista se ignoran, como con `wizard_after`. No pide un orden: si el paso tiene que ir después, se declara también `wizard_after`.
+- Al empezar, un aviso por cada paso añadido dice de cuáles depende: «Se añade el paso «java-keystore» (Almacenes de claves de Java) porque depende de «tls» y «letsencrypt».»
 
 Nombres que ningún paso puede usar: `check`, `renew`, `example`, `list`, `scaffold`, `help`, `version`, `vars` y `wizard`.
 
@@ -142,7 +154,7 @@ Viene con wizard. Pregunta, por secciones y en el orden del esquema, las variabl
 
 ## Ciclo de una ejecución
 
-1. Línea de órdenes. Carga de los ficheros de paso; `wizard_requires`, `wizard_after` y `wizard_needs_command`.
+1. Línea de órdenes. Carga de los ficheros de paso; `wizard_requires`, `wizard_after` y `wizard_needs_command`. En una ejecución parcial, los pasos que añade `wizard_follows`, con su aviso.
 2. Esquema y papeles. Los errores se listan todos.
 3. `preflight` de cada paso pedido.
 4. Valores por defecto y `.env`. Aviso de las variables exportadas en el entorno.
@@ -162,7 +174,7 @@ Una variable `@computed` puede rellenarse en `apply`: por eso, que una `@compute
 
 ```
 ./env.sh                    asistente completo
-./env.sh <paso> [<paso>…]   solo esos pasos, en el orden de wizard_steps; el .env se reescribe entero
+./env.sh <paso> [<paso>…]   solo esos pasos y los que los siguen, en el orden de wizard_steps; el .env se reescribe entero
 ./env.sh check              valida sin cambiar nada; código 1 si algo falla
 ./env.sh renew              ejecuta el renew de cada paso; no pregunta ni reescribe el .env
 ./env.sh example            regenera .env.example
@@ -177,7 +189,7 @@ Una variable `@computed` puede rellenarse en `apply`: por eso, que una `@compute
   --no-color
 ```
 
-- En una ejecución parcial se ejecutan `ask`, `summary` y `apply` solo de los pasos pedidos, y los `check` de todos. No se pregunta por los secretos; los que falten se generan.
+- En una ejecución parcial se ejecutan `ask`, `summary` y `apply` solo de los pasos pedidos y de los que los siguen (`wizard_follows`), y los `check` de todos. No se pregunta por los secretos; los que falten se generan.
 - `--regenerate=VAR` con una variable `@regenerate=never` es un error: se comprueba antes de preguntar nada.
 - Si la entrada no es un terminal y no hay `--yes` ni `--answers`, termina con código 2 y lo explica.
 - Códigos de salida: 0 correcto, 1 fallo, 2 uso incorrecto, 130 interrupción.

@@ -399,6 +399,7 @@ Autofirmado: `pki_issue`, que lo mantiene o lo emite de nuevo. Si falta la CA, s
 
 - **Contexto.** En una ejecución parcial `./env.sh tls` se puede elegir Let's Encrypt sin que se ejecute el paso `letsencrypt`: se guardaría `TLS_MODE=letsencrypt` con otro certificado instalado.
 - **Decisión.** Si `TLS_MODE` está enlazado y no coincide con el origen del certificado, `tls_check` falla y dice qué ejecutar (`./env.sh tls letsencrypt`). Ver la pregunta abierta de la iteración 5 en `progress.md`.
+- **Desde 0.5.1** propone `./env.sh tls` en todos los casos: `letsencrypt` sigue a `tls` (D64).
 
 ### D60. Detalles de `mtls`
 
@@ -431,3 +432,22 @@ Autofirmado: `pki_issue`, que lo mantiene o lo emite de nuevo. Si falta la CA, s
 - `tests/fixtures/wrap-openssl.bash` envuelve el `openssl` real, apunta sus argumentos (las contraseñas van por el entorno, así que se comprueba que no aparecen) y puede decir que tiene o no `-jdktrust`, tenga lo que tenga el real. Así se prueban los dos caminos del truststore en cualquier versión de OpenSSL.
 - `tests/fixtures/fake-keytool.bash`: un `keytool` falso que guarda un «almacén» de texto con el resumen de su contraseña. Si hay un `keytool` de verdad, una prueba más lo usa; si no, se salta.
 - `tools_path` (en `test_helper.bash`) arma un `PATH` con solo las herramientas de A2 y las que se pidan.
+
+## Iteración 5.1 · `wizard_follows`
+
+### D64. `wizard_follows`: los pasos que dependen del pedido
+
+- **Contexto.** Una ejecución parcial solo ejecutaba los pasos pedidos: `./env.sh tls` podía cambiar el certificado sin pedir el de Let's Encrypt ni rehacer el keystore, y `check` lo decía al final, con el `.env` ya guardado. Pregunta abierta de la iteración 5, con tres opciones: dejarlo así, una declaración nueva o arrastrar los pasos que van después y requieren el pedido.
+- **Decisión de Luis.** La declaración nueva, `wizard_follows PASO…`, con la definición de la iteración 5.1 (`build-prompt.md`, A6).
+- **Detalles.**
+  - **Sin orden.** `wizard_follows` no exige que el paso vaya después del seguido, como `wizard_requires` no lo exige (D20): el orden se pide con `wizard_after`. Si un paso sigue a otro que va detrás, en una ejecución parcial se ejecuta antes, en su sitio de `wizard_steps`. Los dos módulos que la usan ya declaraban `wizard_after` con los mismos pasos.
+  - **El paso añadido es uno más.** Se ejecuta entero, también su `preflight` (A7, paso 3): `./env.sh tls` comprueba lo que necesita `java-keystore` antes de preguntar nada. Numera su cabecera, aporta su línea al resumen y `wizard_is_partial` sigue siendo verdad. Por eso, con un certificado autofirmado, `./env.sh tls` enseña también «Let's Encrypt · No hace falta» (D53).
+  - **Cálculo.** Se repite una pasada por `wizard_steps` añadiendo cada paso que sigue a alguno de la ejecución, hasta que no se añade ninguno. Va en un solo sentido: `./env.sh letsencrypt` no añade `tls`.
+  - **Aviso.** Uno por paso añadido, después de la cabecera de la ejecución y antes de cualquier pregunta: «Se añade el paso «java-keystore» (Almacenes de claves de Java) porque depende de «tls» y «letsencrypt».» Nombra, en el orden de `wizard_steps`, todos los pasos de la ejecución a los que sigue, pedidos o añadidos. El título va entre paréntesis si el paso tiene uno distinto de su nombre. Es un `wizard_info`: sale también sin preguntas, para que quede en el registro.
+  - **Sin validación.** Un nombre que no es un paso de la lista se ignora, también el del propio paso, como en `wizard_after`.
+
+### D65. Lo que cambia con `wizard_follows` fuera del núcleo
+
+- `tls_check` propone siempre `./env.sh tls` cuando el modo guardado no es el del certificado (antes, `./env.sh tls letsencrypt` con Let's Encrypt), y la nota del certificado de pruebas, `./env.sh letsencrypt` para pedir el real (solo pregunta lo de Let's Encrypt; `java-keystore`, si está, lo sigue).
+- El paso `reload` de la demo, y el ejemplo de «Recarga tras renovar» de `docs/modules.md`, declaran `wizard_follows`: si no, `./env.sh tls` cambiaba el certificado sin recargar el proxy, el mismo problema de la iteración. No lo pedía la definición de la 5.1; es una línea en cada uno.
+- La prueba de `java-keystore` que comprobaba que `./env.sh domain tls` dejaba el keystore atrasado comprueba ahora lo mismo con un certificado cambiado a mano: con `wizard_follows`, aquella ejecución lo rehace.

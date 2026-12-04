@@ -1,6 +1,6 @@
 # Módulos
 
-Referencia de los módulos que trae wizard 0.5.0. Un módulo es un paso reutilizable (`lib/modules/<nombre>.sh`) con su fichero de papeles (`<nombre>.roles`). Se usa poniéndolo en `wizard_steps` y enlazando sus papeles en `.env.schema`.
+Referencia de los módulos que trae wizard 0.5.1. Un módulo es un paso reutilizable (`lib/modules/<nombre>.sh`) con su fichero de papeles (`<nombre>.roles`). Se usa poniéndolo en `wizard_steps` y enlazando sus papeles en `.env.schema`.
 
 | Módulo | Qué hace | Pregunta |
 |---|---|---|
@@ -299,7 +299,7 @@ Junto al certificado queda `<certificado>.origin` (`cert.pem.origin`), con una p
 
 **Claves de respuesta propias:** `TLS_CERT_SOURCE` y `TLS_KEY_SOURCE`, las rutas del certificado propio. Sin preguntas, un par que no vale se anota con los demás errores y no se cambia nada.
 
-**`check`**: el certificado y la clave existen, la clave es la suya, vale para el dominio, los nombres guardados son los de los ajustes y, si `TLS_MODE` está enlazado, el modo guardado es el del certificado instalado (si no, dice qué ejecutar; con Let's Encrypt, `./env.sh tls letsencrypt`). La caducidad la vigila `pki_check`, con todos los certificados de la PKI.
+**`check`**: el certificado y la clave existen, la clave es la suya, vale para el dominio, los nombres guardados son los de los ajustes y, si `TLS_MODE` está enlazado, el modo guardado es el del certificado instalado (si no, propone `./env.sh tls`, que con Let's Encrypt ejecuta también `letsencrypt`). La caducidad la vigila `pki_check`, con todos los certificados de la PKI.
 
 **`renew`**: el autofirmado se emite de nuevo si le quedan menos de `WIZARD_PKI_RENEW_DAYS` días (si falta la CA, se para: crear otra desde cron cambiaría la confianza sin que nadie lo sepa); del propio solo avisa; el de Let's Encrypt lo renueva su módulo.
 
@@ -316,7 +316,7 @@ WIZARD_TLS_CA_NAME="ca_interna"
 
 ## `letsencrypt`
 
-El certificado del dominio de Let's Encrypt, pedido y renovado por certbot en un contenedor efímero. `tls` lo ofrece en su menú si este paso está en la lista; este paso pregunta lo que hace falta y lo instala con `tls_install`. Necesita `tls` y `compose` (va después de `tls`) y las órdenes `docker` y `flock`.
+El certificado del dominio de Let's Encrypt, pedido y renovado por certbot en un contenedor efímero. `tls` lo ofrece en su menú si este paso está en la lista; este paso pregunta lo que hace falta y lo instala con `tls_install`. Necesita `tls` y `compose` (va después de `tls`) y las órdenes `docker` y `flock`. Sigue a `tls` (`wizard_follows tls`): `./env.sh tls` ejecuta también este paso, así que elegir Let's Encrypt en el menú basta para pedir el certificado.
 
 | Papel | Tipo | Notas |
 |---|---|---|
@@ -334,7 +334,7 @@ Sin enlazar, los dos se preguntan cada vez que se pide el certificado y no se gu
 
 **Flujo.**
 
-- Solo si el modo de `tls` es `letsencrypt`; si no, no pregunta nada.
+- Solo si el modo de `tls` es `letsencrypt`; si no, no pregunta nada («No hace falta»).
 - Avisos: el dominio tiene que resolver al equipo en el DNS público y el puerto 80 ser accesible desde Internet; si HTTP se publica en otro puerto, que algo delante lo redirija.
 - Correo de contacto y entorno de pruebas.
 - Al guardar:
@@ -408,7 +408,7 @@ AUTH_CERT_WHITELIST=
 
 ## `java-keystore`
 
-Los almacenes PKCS12 de un servicio Java: el keystore con el certificado del dominio (con su cadena) y su clave, y el truststore con las CA de las que se aceptan certificados de cliente. No pregunta nada. Necesita `pki` y `tls`, y va después de `tls`, `letsencrypt` y `mtls`.
+Los almacenes PKCS12 de un servicio Java: el keystore con el certificado del dominio (con su cadena) y su clave, y el truststore con las CA de las que se aceptan certificados de cliente. No pregunta nada. Necesita `pki` y `tls`, va después de `tls`, `letsencrypt` y `mtls`, y los sigue (`wizard_follows tls letsencrypt mtls`): `./env.sh tls`, `./env.sh letsencrypt` y `./env.sh mtls` rehacen también los almacenes, si ha cambiado lo que llevan.
 
 | Papel | Tipo | Notas |
 |---|---|---|
@@ -429,7 +429,7 @@ Los almacenes PKCS12 de un servicio Java: el keystore con el certificado del dom
 - Las contraseñas pasan a `openssl` y a `keytool` por el entorno, nunca por la línea de órdenes.
 - Cuando reescribe un almacén marca `java-keystore` (`wizard_mark_changed`): un paso del proyecto puede reiniciar el servicio.
 - **`renew`**: rehace el keystore si `tls-cert` está marcado (un certificado renovado).
-- **`check`**: los dos almacenes existen, se abren con su contraseña y están al día con su origen. Tras cambiar solo el certificado (`./env.sh tls`), dice que se ejecute `./env.sh java-keystore`.
+- **`check`**: los dos almacenes existen, se abren con su contraseña y están al día con su origen; si no (un certificado cambiado a mano, por ejemplo), dice que se ejecute `./env.sh java-keystore`.
 
 ```bash
 # En env.sh (sample-sensia guarda los almacenes de backend-ws en pki/ws):
@@ -484,13 +484,14 @@ model_ask() {
 
 ## Recarga tras renovar
 
-Recargar el proxy o reiniciar un servicio cuando cambia un certificado es propio de cada proyecto. Se hace en un paso del proyecto que mira las marcas de los módulos: `tls-cert` (el certificado del dominio ha cambiado: lo marcan `tls` y `letsencrypt`) y `java-keystore` (se ha reescrito un almacén de Java). Va después de los pasos que marcan, y con `compose` en la lista.
+Recargar el proxy o reiniciar un servicio cuando cambia un certificado es propio de cada proyecto. Se hace en un paso del proyecto que mira las marcas de los módulos: `tls-cert` (el certificado del dominio ha cambiado: lo marcan `tls` y `letsencrypt`) y `java-keystore` (se ha reescrito un almacén de Java). Va después de los pasos que marcan y los sigue (`wizard_follows`), y con `compose` en la lista.
 
 ```bash
 # setup/reload.sh (como sample-sensia/certbot.sh:150-176)
 wizard_step_title "Recarga de servicios"
 wizard_requires compose
 wizard_after tls letsencrypt java-keystore
+wizard_follows tls letsencrypt java-keystore
 
 _reload_services() {
   if wizard_is_changed tls-cert && compose_service_running proxy; then
@@ -507,7 +508,7 @@ reload_apply() { _reload_services; }
 reload_renew() { _reload_services; }
 ```
 
-Con `reload` en `wizard_steps` (`… tls letsencrypt java-keystore reload compose`), `./env.sh renew` desde cron renueva, rehace el keystore y recarga solo lo que ha cambiado. La demo lleva una versión con solo el proxy (`examples/demo/setup/reload.sh`).
+Con `reload` en `wizard_steps` (`… tls letsencrypt java-keystore reload compose`), `./env.sh renew` desde cron renueva, rehace el keystore y recarga solo lo que ha cambiado; y `./env.sh tls`, gracias a `wizard_follows`, pide el certificado, rehace el keystore y recarga lo mismo. La demo lleva una versión con solo el proxy (`examples/demo/setup/reload.sh`).
 
 ## Sustituir un módulo
 

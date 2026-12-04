@@ -4,7 +4,7 @@ Librería en bash con la que un proyecto monta su asistente de instalación (`./
 
 Pensada para servidores Linux sin salida a Internet: solo necesita `bash` (4.4 o posterior), coreutils, util-linux, `grep`, `sed` y `openssl`, más `docker` para los módulos `compose` y `letsencrypt` (y `git`, si lo hay, para comprobar que una PKI dentro del proyecto está ignorada). `java-keystore` necesita OpenSSL 3.2 o posterior, o `keytool`; `gpu` lee los grupos con `getent`. Se copia dentro de cada proyecto (`vendor/wizard/`), en texto legible. Nada se descarga al instalar, salvo la imagen de certbot si se elige Let's Encrypt.
 
-> **Estado: 0.5.0, en construcción.** Ya están el esquema, el asistente (preguntas, resumen, confirmación, aplicación), el modo sin preguntas, la reconfiguración por partes, las migraciones, `check`, `renew`, `install.sh` y todos los módulos: `domain`, `mail`, `compose`, `observability`, `pki`, `tls`, `letsencrypt`, `mtls`, `java-keystore` y `gpu`. La paridad con los proyectos de referencia llega en las versiones siguientes (plan en `docs/build-prompt.md`; estado en `docs/progress.md`).
+> **Estado: 0.5.1, en construcción.** Ya están el esquema, el asistente (preguntas, resumen, confirmación, aplicación), el modo sin preguntas, la reconfiguración por partes (con los pasos que dependen del pedido), las migraciones, `check`, `renew`, `install.sh` y todos los módulos: `domain`, `mail`, `compose`, `observability`, `pki`, `tls`, `letsencrypt`, `mtls`, `java-keystore` y `gpu`. La paridad con los proyectos de referencia llega en las versiones siguientes (plan en `docs/build-prompt.md`; estado en `docs/progress.md`).
 
 ## Inicio rápido
 
@@ -66,7 +66,7 @@ Pasos que vienen con wizard. Un módulo no añade variables al `.env`: declara *
 
 ```
 ./env.sh                    asistente completo
-./env.sh <paso> [<paso>…]   solo esos pasos; el .env se reescribe entero
+./env.sh <paso> [<paso>…]   solo esos pasos y los que dependen de ellos; el .env se reescribe entero
 ./env.sh check              valida sin cambiar nada; código 1 si algo falla
 ./env.sh renew              renueva lo que caduca; no pregunta nada (para cron)
 ./env.sh example            regenera .env.example
@@ -91,7 +91,7 @@ Nada cambia en disco hasta que se confirma el resumen. Repetir una ejecución si
 17 4 * * 1  cd /srv/mi-proyecto && ./env.sh renew
 ```
 
-Recargar el proxy o reiniciar un servicio tras una renovación es cosa del proyecto: un paso propio con una función `<paso>_renew` que mire `wizard_is_changed tls-cert` (o `java-keystore`) y use `compose_run`. Ejemplo en [`docs/modules.md`](docs/modules.md#recarga-tras-renovar).
+Recargar el proxy o reiniciar un servicio tras una renovación es cosa del proyecto: un paso propio con una función `<paso>_renew` que mire `wizard_is_changed tls-cert` (o `java-keystore`) y use `compose_run`. Si además declara `wizard_follows tls letsencrypt`, recarga también tras `./env.sh tls`. Ejemplo en [`docs/modules.md`](docs/modules.md#recarga-tras-renovar).
 
 ## CI y despliegue
 

@@ -46,7 +46,7 @@ Repetir el asistente no cambia las claves ya generadas, salvo que se pida.
 El asistente ofrece un certificado autofirmado por una CA interna (pruebas o intranet), el del organismo o, si el proyecto lo admite, uno de Let's Encrypt. El del organismo va en PEM: el certificado con los intermedios detrás y la clave sin contraseña; antes de instalarlo, el asistente comprueba que la clave es la suya, que no ha caducado y que vale para el dominio. Para cambiarlo después:
 
 ```bash
-./env.sh tls                # o ./env.sh tls letsencrypt, para pedirlo a Let's Encrypt
+./env.sh tls                # si se elige Let's Encrypt, también lo pide
 ```
 
 Para Let's Encrypt, el dominio tiene que resolver al servidor en el DNS público y el puerto 80 tiene que ser accesible desde Internet. Si el proxy está en marcha, Let's Encrypt valida a través de él sin cortar el servicio; si no, certbot atiende él mismo el puerto 80 durante la petición. El entorno de pruebas sirve para comprobarlo sin gastar las peticiones del real; sus certificados no los aceptan los navegadores.

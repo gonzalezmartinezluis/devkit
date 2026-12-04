@@ -9,6 +9,7 @@ Estado de la construcción de wizard, iteración a iteración. Se actualiza al t
 | 3 · Módulos sin PKI | 0.3.0 | Hecha (2026-12-04) |
 | 4 · PKI y TLS | 0.4.0 | Hecha (2026-12-04) |
 | 5 · Let's Encrypt, mTLS, almacenes de Java y GPU | 0.5.0 | Hecha (2026-12-04) |
+| 5.1 · `wizard_follows` | 0.5.1 | Hecha (2026-12-04) |
 | 6 · Paridad con SensIA y Plusvalía | 0.6.0 | Pendiente |
 | 7 · Paridad con Minerva y cierre | 1.0.0-rc.1 | Pendiente |
 
@@ -22,6 +23,71 @@ Las iteraciones 1 a 5 se hicieron sobre un árbol sin commits. Los commits se hi
 - Autor: Luis González Martínez, con el correo sin respuesta de GitHub (`gonzalezmartinezluis@users.noreply.github.com`). Cada commit lleva `Co-Authored-By` de Claude.
 
 Desde la iteración 5.1 vale de nuevo la regla de la parte B: una rama por iteración, desde `main` (o desde esta rama, mientras no se fusione).
+
+- `feat/wizard-5.1-follows`, desde `feat/wizard-1-5-core-modules`, sin fusionar ni subir: tres commits (abajo), cada uno con `tests/run.sh` pasado sobre su propio árbol.
+
+## Iteración 5.1 · `wizard_follows` (0.5.1)
+
+En una conversación nueva, sobre `feat/wizard-1-5-core-modules`. Luis confirmó D53 a D62 y los cambios de la iteración 5 en `build-prompt.md`, y eligió la opción 2 de la pregunta abierta.
+
+### Hecho
+
+- **Núcleo**: `wizard_follows PASO…` en `lib/core/steps.sh` (declaración y `_wizard_steps_add_followers`); en `lib/core/runner.sh`, la ejecución parcial añade los pasos tras cargarlos y avisa de cada uno después de la cabecera (`_wizard_runner_followers_notice`); la ayuda lo dice en la línea de `./env.sh <paso>…` (D64).
+- **Módulos**: `letsencrypt` declara `wizard_follows tls`; `java-keystore`, `wizard_follows tls letsencrypt mtls`. `tls_check` propone `./env.sh tls` también con Let's Encrypt, y la nota del certificado de pruebas, `./env.sh letsencrypt` (D65).
+- **Demo**: `setup/reload.sh` sigue a `tls` y `letsencrypt`, para que `./env.sh tls` recargue el proxy (D65). `env.sh` sigue con 14 líneas.
+- **Pruebas**: dos nuevas en `tests/steps.bats` y una en `tests/letsencrypt.bats`, `tests/java-keystore.bats` y `tests/demo.bats`; `wizard_follows` fuera de un fichero de paso; ajustadas la de `check` de `java-keystore` y la del modo guardado de `tls` (D65).
+- **Documentación**: `build-prompt.md` (A6, A7, A9, A13 y la iteración 5.1 en la parte B), `docs/step-contract.md`, `docs/modules.md`, `docs/decisions.md` (D64, D65 y una línea en D59), `README.md`, `templates/project/README.snippet.md`, `examples/demo/README.md`, `CHANGELOG.md` y `VERSION`.
+
+### Criterios de «hecho cuando»
+
+| Criterio | Dónde se prueba |
+|---|---|
+| Transitiva | `tests/steps.bats`: «wizard_follows: a partial run also runs the steps that follow a requested one, transitively…» (`alpha` añade `beta`, que añade `gamma`, que añade `epsilon`), con todas las fases en el orden de `wizard_steps` y los `check` de todos |
+| Ignorada sin el paso | La misma: `gamma` sigue también a `not-listed`, que no está en la lista, sin error |
+| En un solo sentido; nada que añadir | La misma: `./env.sh gamma` no añade `beta`; `./env.sh delta` no añade nada ni avisa |
+| Sin efecto en la ejecución completa | «wizard_follows: the order is that of wizard_steps…»: cada paso una vez, en su orden, sin aviso |
+| El aviso | Las dos: uno por paso añadido, antes de cualquier fase, con todos los pasos de los que depende (««alpha» y «gamma»») y con o sin título |
+| `./env.sh tls` con Let's Encrypt pide el certificado | `tests/letsencrypt.bats`: «./env.sh tls choosing Let's Encrypt asks for the certificate…» (certbot una vez, par instalado, `check` pasa; de vuelta al autofirmado no llama a certbot; `./env.sh letsencrypt` no añade `tls`); `tests/demo.bats`: lo mismo en la demo, con la recarga del proxy |
+| `./env.sh tls` rehace el keystore | `tests/java-keystore.bats`: «./env.sh tls rebuilds the keystore, and ./env.sh mtls the truststore…» (keystore con el certificado nuevo, truststore igual, `check` pasa; `mtls` no se añade; `./env.sh mtls` con otra CA rehace el truststore y mantiene el keystore) |
+
+Total: 442 pruebas (5 nuevas); ShellCheck sin avisos en 60 ficheros.
+
+### Pendiente de esta iteración
+
+1. **Por confirmar**: D64 (sin orden implícito, `preflight` de los añadidos, texto del aviso) y D65 (mensajes de `tls_check` y de la nota de pruebas; `reload` de la demo y del ejemplo con `wizard_follows`, que no estaba en la definición).
+2. Sigue pendiente lo de la iteración 5: la imagen de certbot contra Docker Hub antes de la 1.0 y una pasada de la demo con Docker real.
+
+### Cambios hechos en `build-prompt.md`
+
+- A6: `wizard_follows` entre las declaraciones, con su definición.
+- A7, paso 3: el `preflight` de los pasos que añade `wizard_follows`.
+- A9: la línea de `./env.sh <paso>…` y la regla de la ejecución parcial, con el aviso.
+- A13: `tls` (qué propone `check`), `letsencrypt` y `java-keystore` (a quién siguen) y «Recarga tras renovar».
+- Parte B: la iteración 5.1.
+
+### Dónde se han pasado las pruebas
+
+En la máquina virtual que trabaja sobre tu carpeta, sobre la carpeta misma (bash 5.1.16, OpenSSL 3.0.2, OpenJDK con `keytool`, sin root ni Docker), con **ShellCheck 0.11.0** (`pip install --user shellcheck-py`) y **bats-core 1.13.0** (`npm install --prefix ~/.npm-tools bats`; npm da ahora la 1.13.0), en dos tandas: `demo`, `java-keystore`, `mtls`, `pki` y `tls` en una, el resto en otra. Una prueba se salta, como en la iteración 5 (D52). Cada commit se ha probado sobre una copia de su propio árbol (`git checkout-index`), en las mismas dos tandas.
+
+### Cómo probarlo
+
+```bash
+cd wizard
+tests/run.sh tests/steps.bats tests/letsencrypt.bats tests/java-keystore.bats tests/demo.bats
+cd examples/demo
+./env.sh --answers answers/typical.env    # hace falta Docker
+./env.sh tls                              # avisa: se añaden letsencrypt y reload
+./env.sh help
+rm -rf .env .env.bak.* pki
+```
+
+### Commits
+
+En `feat/wizard-5.1-follows`:
+
+1. `feat(wizard): add wizard_follows to run the steps that depend on a requested one`: núcleo y `tests/steps.bats`.
+2. `feat(wizard): make letsencrypt, java-keystore and the demo's reload follow tls`: módulos, demo y sus pruebas.
+3. `docs(wizard): document wizard_follows and release 0.5.1`: documentación, `CHANGELOG.md` y `VERSION`.
 
 ## Iteración 5 · Let's Encrypt, mTLS, almacenes de Java y GPU (0.5.0)
 
@@ -63,12 +129,12 @@ Total: 437 pruebas (41 nuevas); ShellCheck sin avisos en 60 ficheros.
 ### Pendiente de esta iteración
 
 1. **Commits**: hechos después, en `feat/wizard-1-5-core-modules` (ver «Historial de git»); la propuesta de abajo queda como historia.
-2. **Pregunta abierta: ejecuciones parciales y pasos que dependen de otro.** Ver abajo. Mientras no se decida, `check` (que se ejecuta al final de toda ejecución) dice qué hay que ejecutar.
-3. **Por confirmar**: `compose_run` público (D58); `tls_check` del modo guardado (D59); la CA de clientes siempre, y nunca la de `tls` (D60); `<almacén>.source` (D61); `getent` en `gpu`, fuera de A2.1 (D62); la cabecera de «Let's Encrypt» con «No hace falta» cuando no se usa (D53).
+2. **Pregunta abierta: ejecuciones parciales y pasos que dependen de otro.** Resuelta por Luis: opción 2, `wizard_follows` (iteración 5.1, D64).
+3. **Confirmadas por Luis**: `compose_run` público (D58); `tls_check` del modo guardado (D59); la CA de clientes siempre, y nunca la de `tls` (D60); `<almacén>.source` (D61); `getent` en `gpu`, fuera de A2.1 (D62); la cabecera de «Let's Encrypt» con «No hace falta» cuando no se usa (D53).
 4. **Imagen de certbot**: la del resumen de los samples (v5.8.0 el 30/11/2026). No se ha comprobado ahora contra Docker Hub; conviene revisarla antes de la 1.0.
 5. **Docker real**: sigue pendiente pasar la demo una vez con Docker (`./env.sh --answers answers/typical.env` y `./env.sh check`). Let's Encrypt de verdad solo se puede probar en un servidor con dominio público; con el entorno de pruebas basta.
 
-### Pregunta abierta para la iteración 6
+### Pregunta abierta para la iteración 6 (resuelta: opción 2, iteración 5.1)
 
 **Una ejecución parcial no ejecuta los pasos que dependen del pedido.** `./env.sh tls` puede cambiar el certificado, pero no ejecuta `letsencrypt` (si se elige Let's Encrypt) ni `java-keystore` (que tendría que rehacer el keystore). Hoy `check` lo detecta al final y dice qué ejecutar (`./env.sh tls letsencrypt`, `./env.sh java-keystore`), y el `.env` ya está guardado. Opciones:
 
@@ -78,7 +144,7 @@ Total: 437 pruebas (41 nuevas); ShellCheck sin avisos en 60 ficheros.
 
 Recomendación: la 2. Afecta a la paridad con SensIA (iteración 6), donde `./env.sh tls` es lo natural para cambiar el certificado.
 
-### Cambios hechos en `build-prompt.md` (pendientes de confirmar)
+### Cambios hechos en `build-prompt.md` (confirmados por Luis)
 
 - A13, `compose`: `compose_run` (D58).
 - A13, `tls`: `check` compara el modo guardado con el certificado instalado (D59).

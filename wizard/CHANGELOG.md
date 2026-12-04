@@ -2,6 +2,22 @@
 
 Todos los cambios relevantes de wizard. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [Semantic Versioning](https://semver.org/lang/es/).
 
+## [0.5.1] - 2026-12-04
+
+Pasos que dependen de otro en las ejecuciones parciales.
+
+### Añadido
+
+- Declaración de paso `wizard_follows PASO…`: si una ejecución parcial pide alguno de esos pasos, este se ejecuta también, en el orden de `wizard_steps`. Es transitiva; los pasos que no están en la lista se ignoran; en una ejecución completa no cambia nada. Al empezar, un aviso dice qué pasos se han añadido y por qué.
+
+### Cambiado
+
+- `letsencrypt` sigue a `tls`: `./env.sh tls` pide el certificado de Let's Encrypt si se elige en el menú.
+- `java-keystore` sigue a `tls`, `letsencrypt` y `mtls`: `./env.sh tls` rehace el keystore con el certificado nuevo, y `./env.sh mtls` el truststore si cambian las CA de clientes.
+- `tls_check` propone `./env.sh tls` también cuando el modo guardado es Let's Encrypt, y la nota del certificado de pruebas, `./env.sh letsencrypt`.
+- La ayuda dice que `./env.sh <paso>…` ejecuta también los pasos que dependen de los pedidos.
+- El paso `reload` de la demo sigue a `tls` y `letsencrypt`: `./env.sh tls` recarga el proxy si cambia el certificado.
+
 ## [0.5.0] - 2026-12-04
 
 Let's Encrypt, mTLS, almacenes de Java y GPU.
