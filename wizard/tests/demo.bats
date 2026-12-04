@@ -213,6 +213,31 @@ ENV
   [[ "$(value_of SESSION_SECRET)" != "$session" ]]
 }
 
+@test "demo: ./env.sh tls choosing Let's Encrypt asks for it and reloads the proxy (wizard_follows)" {
+  ./env.sh --answers answers/typical.env > /dev/null
+  FILES="$BATS_TEST_TMPDIR/files"
+  mkdir -p "$FILES" "$BATS_TEST_TMPDIR/letsencrypt" "$BATS_TEST_TMPDIR/next"
+  make_ca leca
+  make_cert first biblioteca.example.org 90 leca
+  cp "$FILES/first.crt" "$BATS_TEST_TMPDIR/next/fullchain.pem"
+  cp "$FILES/first.key" "$BATS_TEST_TMPDIR/next/privkey.pem"
+  export FAKE_DOCKER_RUNNING=proxy FAKE_DOCKER_PROJECT=biblioteca FAKE_DOCKER_VOLUMES=biblioteca_acme-webroot \
+    FAKE_DOCKER_LE_DIR="$BATS_TEST_TMPDIR/letsencrypt" FAKE_DOCKER_LE_NEXT="$BATS_TEST_TMPDIR/next"
+  : > "$FAKE_DOCKER_LOG"
+  printf 'TLS_MODE=letsencrypt\nLETSENCRYPT_EMAIL=biblioteca@example.org\n' > le.env
+  run ./env.sh --answers le.env tls
+  assert_success
+  assert_output_contains "Se añade el paso «letsencrypt» (Let's Encrypt) porque depende de «tls»."
+  assert_output_contains "Se añade el paso «reload» (Recarga del proxy) porque depende de «tls» y «letsencrypt»."
+  refute_output_contains "Avisos de vencimiento"
+  assert_output_contains "Recargando nginx con el certificado nuevo…"
+  assert_equal "$(cat pki/public/cert.pem.origin)" letsencrypt
+  run grep -c "exec -T proxy nginx -s reload" "$FAKE_DOCKER_LOG"
+  assert_equal "$output" 1
+  run ./env.sh check
+  assert_success
+}
+
 @test "demo: Let's Encrypt with the proxy running reloads it; renew reloads it only when the certificate changes" {
   FILES="$BATS_TEST_TMPDIR/files"
   mkdir -p "$FILES" "$BATS_TEST_TMPDIR/letsencrypt" "$BATS_TEST_TMPDIR/next"

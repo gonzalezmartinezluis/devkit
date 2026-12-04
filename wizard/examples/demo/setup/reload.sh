@@ -4,11 +4,13 @@
 # Own step of the demo: reloads the proxy when the domain's certificate
 # changes, when saving and when renewing (docs/modules.md, "Recarga tras
 # renovar"). Only if the proxy is running: otherwise it will read the new
-# certificate when it starts.
+# certificate when it starts. It follows tls and letsencrypt, so that
+# "./env.sh tls" reloads the proxy too.
 
 wizard_step_title "Recarga del proxy"
 wizard_requires compose
 wizard_after tls letsencrypt
+wizard_follows tls letsencrypt
 
 _reload_proxy() {
   if wizard_is_changed tls-cert && compose_service_running proxy; then

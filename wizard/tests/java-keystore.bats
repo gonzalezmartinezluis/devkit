@@ -247,9 +247,11 @@ STEP
   assert_failure 1
   assert_output_contains "$PKI/ws/keystore.p12 no se abre con KEYSTORE_PASSWORD: ./env.sh java-keystore lo rehace."
   cp saved.env .env
-  # Only the certificate: the keystore falls behind, and the run says so.
-  answers DOMAIN_NAME=otro.example.org
-  run ./env.sh --answers answers.env domain tls
+  # A certificate put in place by hand: the keystore falls behind.
+  make_cert own portal.example.org 365
+  cp "$FILES/own.crt" "$PKI/public/cert.pem"
+  cp "$FILES/own.key" "$PKI/public/key.pem"
+  run ./env.sh check
   assert_failure 1
   assert_output_contains "$PKI/ws/keystore.p12 no está al día con el certificado del dominio: ./env.sh java-keystore lo rehace."
   run ./env.sh --yes java-keystore
@@ -260,6 +262,41 @@ STEP
   run ./env.sh check
   assert_failure 1
   assert_output_contains "Falta $PKI/ws/truststore.p12: lo genera ./env.sh java-keystore."
+}
+
+@test "./env.sh tls rebuilds the keystore, and ./env.sh mtls the truststore: java-keystore follows tls, letsencrypt and mtls" {
+  install_java
+  local ks ts
+  ks="$(sha256sum < "$PKI/ws/keystore.p12")"
+  ts="$(sha256sum < "$PKI/ws/truststore.p12")"
+  make_cert own portal.example.org 365
+  answers TLS_MODE=custom "TLS_CERT_SOURCE=$FILES/own.crt" "TLS_KEY_SOURCE=$FILES/own.key"
+  run ./env.sh --answers answers.env tls
+  assert_success
+  assert_output_contains "Se añade el paso «java-keystore» (Almacenes de claves de Java) porque depende de «tls»."
+  refute_output_contains "Se añade el paso «mtls»"
+  assert_output_contains "Generado ws/keystore.p12, con el certificado del dominio."
+  assert_output_contains "Se mantiene ws/truststore.p12: está al día con sus CA."
+  refute_output_contains "no está al día"
+  [[ "$(sha256sum < "$PKI/ws/keystore.p12")" != "$ks" ]]
+  assert_equal "$(sha256sum < "$PKI/ws/truststore.p12")" "$ts"
+  run store_certs "$PKI/ws/keystore.p12" KEYSTORE_PASSWORD
+  assert_equal "$(openssl x509 -noout -fingerprint -sha256 <<< "$output")" "$(fingerprint_of "$FILES/own.crt")"
+  ./env.sh example > /dev/null
+  run ./env.sh check
+  assert_success
+  # Another CA for clients: ./env.sh mtls rebuilds the truststore and keeps the keystore.
+  ks="$(sha256sum < "$PKI/ws/keystore.p12")"
+  make_ca orgca
+  answers "MTLS_EXTRA_CA=$FILES/orgca.crt"
+  run ./env.sh --answers answers.env mtls
+  assert_success
+  assert_output_contains "Se añade el paso «java-keystore» (Almacenes de claves de Java) porque depende de «mtls»."
+  assert_output_contains "Generado ws/truststore.p12, con 2 CA."
+  assert_output_contains "Se mantiene ws/keystore.p12"
+  assert_equal "$(sha256sum < "$PKI/ws/keystore.p12")" "$ks"
+  run ./env.sh check
+  assert_success
 }
 
 @test "settings: the folder is required; WIZARD_JAVA_TRUSTSTORE_CAS chooses the CAs; other names" {

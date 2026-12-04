@@ -28,7 +28,9 @@
 # The passwords reach openssl and keytool through the environment.
 #
 # Marks java-keystore (wizard_mark_changed) when a store is rewritten.
-# renew rebuilds the keystore if tls-cert is marked.
+# renew rebuilds the keystore if tls-cert is marked. It follows tls,
+# letsencrypt and mtls (wizard_follows): a partial run that may change the
+# certificate or the CA for clients runs this step too.
 #
 # Helpers: none.
 #
@@ -38,6 +40,7 @@
 wizard_step_title "Almacenes de claves de Java"
 wizard_requires pki tls
 wizard_after tls letsencrypt mtls
+wizard_follows tls letsencrypt mtls
 
 : "${WIZARD_JAVA_KEYSTORE_DIR:=}"
 : "${WIZARD_JAVA_KEYSTORE_FILE:=keystore.p12}"

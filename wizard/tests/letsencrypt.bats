@@ -12,7 +12,8 @@ load test_helper
 IMAGE="certbot/certbot:v5.8.0@sha256:f70ad0adbb7e117f0fe42a63c553f28ea451edabc0148757b6efcd9735acaa20"
 
 # A project with domain, pki, tls, letsencrypt, a step that reloads the
-# proxy and compose; the certbot volume is $FAKE_LE.
+# proxy (and follows tls and letsencrypt, like the demo's) and compose;
+# the certbot volume is $FAKE_LE.
 le_project() {
   local name
   setup_project
@@ -28,6 +29,7 @@ le_project() {
     step reload <<'STEP'
 wizard_requires compose
 wizard_after tls letsencrypt
+wizard_follows tls letsencrypt
 reload_apply() { if wizard_is_changed tls-cert; then echo "RELOAD proxy"; fi; }
 reload_renew() { if wizard_is_changed tls-cert; then echo "RELOAD proxy"; fi; }
 STEP
@@ -264,6 +266,45 @@ docker_runs() { grep -c '^run ' "$FAKE_DOCKER_LOG" || true; }
   run ./env.sh check
   assert_success
   refute_output_contains "entorno de pruebas"
+}
+
+@test "./env.sh tls choosing Let's Encrypt asks for the certificate: letsencrypt follows tls" {
+  answers SITE_DOMAIN=portal.example.org HTTPS_MODE=selfsigned
+  ./env.sh --answers answers.env > /dev/null
+  : > "$FAKE_DOCKER_LOG"
+  le_next first
+  answers HTTPS_MODE=letsencrypt LETSENCRYPT_EMAIL=admin@example.org
+  run ./env.sh --answers answers.env tls
+  assert_success
+  assert_output_contains "Se añade el paso «letsencrypt» (Let's Encrypt) porque depende de «tls»."
+  assert_output_contains "Se añade el paso «reload» porque depende de «tls» y «letsencrypt»."
+  assert_output_contains "  Let's Encrypt:    portal.example.org; avisos a admin@example.org"
+  assert_output_contains "Certificado del dominio instalado en $PKI/public."
+  assert_output_contains "RELOAD proxy"
+  run grep -c ' certonly ' "$FAKE_DOCKER_LOG"
+  assert_equal "$output" 1
+  assert_equal "$(sha256sum < "$PKI/public/cert.pem")" "$(sha256sum < "$FILES/first.crt")"
+  assert_equal "$(cat "$PKI/public/cert.pem.origin")" letsencrypt
+  assert_equal "$(value_of HTTPS_MODE)" letsencrypt
+  ./env.sh example > /dev/null
+  run ./env.sh check
+  assert_success
+  # Back to self-signed: letsencrypt runs too, and has nothing to do.
+  : > "$FAKE_DOCKER_LOG"
+  answers HTTPS_MODE=selfsigned
+  run ./env.sh --answers answers.env tls
+  assert_success
+  assert_output_contains "Se añade el paso «letsencrypt» (Let's Encrypt) porque depende de «tls»."
+  refute_output_contains "Let's Encrypt:"
+  assert_equal "$(docker_runs)" 0
+  assert_equal "$(cat "$PKI/public/cert.pem.origin")" selfsigned
+  run ./env.sh check
+  assert_success
+  # letsencrypt alone does not run tls.
+  run ./env.sh --yes letsencrypt
+  assert_success
+  refute_output_contains "Se añade el paso «tls»"
+  assert_output_contains "Se añade el paso «reload» porque depende de «letsencrypt»."
 }
 
 @test "renew does nothing when the installed certificate is not from Let's Encrypt" {

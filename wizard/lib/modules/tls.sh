@@ -321,11 +321,8 @@ tls_check() {
   fi
   _tls_installed
   if wizard_role_bound TLS_MODE && [[ -n "$TLS_MODE" && "$REPLY" != "$TLS_MODE" ]]; then
-    if [[ "$TLS_MODE" == letsencrypt ]]; then
-      wizard_error "$(wizard_var_name TLS_MODE) dice «letsencrypt», pero el certificado instalado es «$REPLY»: lo pide ./$(basename -- "$0") tls letsencrypt."
-    else
-      wizard_error "$(wizard_var_name TLS_MODE) dice «$TLS_MODE», pero el certificado instalado es «$REPLY»: vuelve a ejecutar ./$(basename -- "$0") tls."
-    fi
+    # letsencrypt follows tls (wizard_follows): this also asks for it.
+    wizard_error "$(wizard_var_name TLS_MODE) dice «$TLS_MODE», pero el certificado instalado es «$REPLY»: vuelve a ejecutar ./$(basename -- "$0") tls."
     failed=1
   fi
   if [[ -n "$DOMAIN_NAME" ]] && ! _pki_has_host "$_TLS_CERT" "$DOMAIN_NAME"; then

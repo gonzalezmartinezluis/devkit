@@ -27,7 +27,8 @@
 # The pair is read from the volume by a container without network nor
 # capabilities that mounts nothing of the machine, and installed only if
 # it changed. It runs only while applying or renewing, under the lock of
-# the run (hence flock is needed): two runs never ask at once.
+# the run (hence flock is needed): two runs never ask at once. It follows
+# tls (wizard_follows): "./env.sh tls" runs this step too.
 #
 # Helpers: none.
 #
@@ -38,6 +39,7 @@
 wizard_step_title "Let's Encrypt"
 wizard_requires tls compose
 wizard_after tls
+wizard_follows tls
 wizard_needs_command docker flock
 
 # The tag v5.8.0 on 2026-11-30.
@@ -232,7 +234,7 @@ letsencrypt_apply() {
     wizard_ok "El certificado de Let's Encrypt de ahora sigue valiendo: no hay cambios."
   fi
   if [[ "$LETSENCRYPT_STAGING" == true ]]; then
-    wizard_note "Certificado de pruebas de Let's Encrypt: los navegadores no lo aceptan. Cuando funcione, pide el real con ./$(basename -- "$0") tls letsencrypt."
+    wizard_note "Certificado de pruebas de Let's Encrypt: los navegadores no lo aceptan. Cuando funcione, pide el real con ./$(basename -- "$0") letsencrypt."
   else
     wizard_note "El certificado de Let's Encrypt caduca a los 90 días: programa ./$(basename -- "$0") renew (ver el README)."
   fi

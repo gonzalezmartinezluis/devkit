@@ -309,7 +309,7 @@ STEP
   sed -i "s/^HTTPS_MODE=.*/HTTPS_MODE='letsencrypt'/" .env
   run ./env.sh check
   assert_failure 1
-  assert_output_contains "HTTPS_MODE dice «letsencrypt», pero el certificado instalado es «selfsigned»: lo pide ./env.sh tls letsencrypt."
+  assert_output_contains "HTTPS_MODE dice «letsencrypt», pero el certificado instalado es «selfsigned»: vuelve a ejecutar ./env.sh tls."
 }
 
 @test "renew issues the self-signed certificate again only when it is about to expire, and marks tls-cert" {
