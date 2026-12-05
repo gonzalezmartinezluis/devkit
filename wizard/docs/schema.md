@@ -43,7 +43,7 @@ El divisor `# ---` solo puede aparecer una vez, cerrando la cabecera. No se admi
 
 ### Nombres
 
-`[A-Z_][A-Z0-9_]*`. Se rechazan los que empiezan por `WIZARD_` y los que son variables de bash o del entorno (`PATH`, `HOME`, `IFS`, `USER`, `PWD`, `SHELL`, `ENV`, `LANG`, `LC_*`, `BASH*`, `UID`, `HOSTNAME`, `RANDOM`, `MAIL`…): en el código cada variable es una variable global de bash con ese nombre. Una clave no se define dos veces.
+`[A-Z_][A-Z0-9_]*`. Se rechazan los que empiezan por `WIZARD_` y los que son variables de bash o del entorno (`PATH`, `HOME`, `IFS`, `USER`, `PWD`, `SHELL`, `LANG`, `LC_*`, `BASH*`, `UID`, `HOSTNAME`, `RANDOM`, `MAIL`…): en el código cada variable es una variable global de bash con ese nombre. `ENV` sí vale (D66): bash solo la lee al arrancar una shell interactiva en modo POSIX. Una clave no se define dos veces.
 
 ### Valores
 

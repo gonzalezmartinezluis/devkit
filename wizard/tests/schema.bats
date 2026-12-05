@@ -204,12 +204,32 @@ SCHEMA
 
 @test "error: names of bash and of the environment" {
   local name
-  for name in PATH HOME IFS USER PWD SHELL ENV LANG LC_ALL BASH_ENV BASHOPTS UID HOSTNAME RANDOM; do
+  for name in PATH HOME IFS USER PWD SHELL LANG LC_ALL BASH_ENV BASHOPTS UID HOSTNAME RANDOM; do
     printf '%s=x\n' "$name" > .env.schema
     run ./env.sh list
     assert_failure 1
     assert_output_contains ".env.schema:1: «$name» es una variable de bash o del entorno"
   done
+}
+
+@test "ENV is a valid name: bash only reads it when an interactive shell starts (D66)" {
+  schema <<'SCHEMA'
+# Entorno del servicio
+# @ask @type=enum(production, development)
+ENV=production
+SCHEMA
+  ./env.sh example > /dev/null
+  run ./env.sh --yes
+  assert_success
+  run grep -c "^ENV='production'$" .env
+  assert_equal "$output" 1
+  printf "ENV=development\n" > answers.env
+  run ./env.sh --answers answers.env
+  assert_success
+  run grep -c "^ENV='development'$" .env
+  assert_equal "$output" 1
+  run ./env.sh check
+  assert_success
 }
 
 @test "error: names reserved for wizard" {
