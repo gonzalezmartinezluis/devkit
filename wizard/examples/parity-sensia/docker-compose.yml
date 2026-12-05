@@ -1,0 +1,95 @@
+# Compose de pega de parity-sensia: no arranca nada útil. Sirve para que
+# ./env.sh check compruebe que el compose y .env.schema usan las mismas
+# variables. Servicios y variables, los de
+# docs/research/sample-sensia/docker-compose.yml.
+name: sensia
+
+services:
+  proxy-nginx:
+    image: nginx:stable
+    environment:
+      DOMAIN_NAME: ${DOMAIN_NAME}
+      CERT_FILE: ${CERT_FILE}
+      KEY_FILE: ${KEY_FILE}
+      PORT_PROXY_HTTPS: ${PORT_PROXY_HTTPS}
+      REQUIRE_MTLS: ${REQUIRE_MTLS}
+    group_add:
+      - "${CERTS_GID}"
+    volumes:
+      - ./pki/publico:/etc/nginx/certs:ro
+      # Let's Encrypt: nginx lo sirve en /.well-known/acme-challenge/
+      - acme-webroot:/var/www/certbot:ro
+    ports:
+      - "${PORT_PROXY_HTTP}:80"
+      - "${PORT_PROXY_HTTPS}:443"
+      - "${PORT_WS_MTLS}:8443"
+
+  frontend-app:
+    image: example/sensia-frontend:1.0
+    environment:
+      ENABLE_TRACING: ${ENABLE_TRACING}
+
+  backend-app:
+    image: example/sensia-backend-app:1.0
+    environment:
+      HARD_MAINTENANCE: ${HARD_MAINTENANCE}
+      SOAP_API_URL: https://${DOMAIN_NAME}/services/SensiaService
+      SOAP_API_TOKEN: ${SOAP_API_TOKEN}
+      JWT_SECRET: ${JWT_SECRET}
+      ALTCHA_HMAC_KEY: ${ALTCHA_HMAC_KEY}
+      DEFAULT_ADMIN_USER: ${DEFAULT_ADMIN_USER}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD}
+      SMTP_AUTH_METHOD: ${SMTP_AUTH_METHOD}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_SECURE: ${SMTP_SECURE}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      EMAIL_FROM: ${EMAIL_FROM}
+      OAUTH_CLIENT_ID: ${OAUTH_CLIENT_ID}
+      OAUTH_CLIENT_SECRET: ${OAUTH_CLIENT_SECRET}
+      OAUTH_REFRESH_TOKEN: ${OAUTH_REFRESH_TOKEN}
+      OAUTH_TOKEN_URL: ${OAUTH_TOKEN_URL}
+      OAUTH_SCOPE: ${OAUTH_SCOPE}
+      LOG_LEVEL: ${LOG_LEVEL}
+      OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED}
+      OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER}
+    group_add:
+      - "${CERTS_GID}"
+    volumes:
+      - ./pki/app:/app/certs:ro
+
+  backend-ws:
+    image: example/sensia-backend-ws:1.0
+    environment:
+      AUTH_TOKEN: ${SOAP_API_TOKEN}
+      AUTH_CERT_WHITELIST: ${AUTH_CERT_WHITELIST}
+      JETTY_SSL_KEYSTORE_PASSWORD: ${KEYSTORE_PASSWORD}
+      JETTY_SSL_TRUSTSTORE_PASSWORD: ${TRUSTSTORE_PASSWORD}
+      JETTY_SSL_ENABLED: ${REQUIRE_MTLS}
+      GRPC_TLS_ENABLED: ${ENFORCE_SECURITY}
+      SENSIA_LOG_LEVEL: ${LOG_LEVEL}
+    group_add:
+      - "${CERTS_GID}"
+    volumes:
+      - ./pki/ws:/app/certs:ro
+
+  backend-ner:
+    image: example/sensia-backend-ner:1.0
+    environment:
+      ENV: ${ENV}
+      LOG_LEVEL: ${LOG_LEVEL}
+      ENFORCE_SECURITY: ${ENFORCE_SECURITY}
+    group_add:
+      - "${CERTS_GID}"
+    volumes:
+      - ./pki/ner:/app/certs:ro
+
+  grafana:
+    image: grafana/grafana:12.0.0
+    profiles: [obs]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD}
+
+volumes:
+  acme-webroot:
