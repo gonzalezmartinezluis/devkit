@@ -12,7 +12,7 @@ Háblame en español de España, corto y al grano. Código, nombres de ficheros,
 
 ## A1. Contexto y objetivo
 
-- Trabajas en el monorepo `utilidades` (raíz de este repositorio). Cada utilidad va en su carpeta; esta es `wizard/`. No toques otras carpetas de la raíz.
+- Trabajas en el monorepo `devkit` (raíz de este repositorio; antes se llamaba `utilidades`). Cada utilidad va en su carpeta; esta es `wizard/`. No toques otras carpetas de la raíz.
 - Los proyectos se despliegan con Docker Compose en servidores Linux de organismos públicos, a veces sin salida a Internet. Cada uno lleva hoy un `env.sh` de 860 a 940 líneas copiado de otro.
 - Wizard es una librería en bash con la que un proyecto nuevo monta su asistente de instalación (`./env.sh`) escribiendo un esquema de variables, una lista de pasos y solo el código de lo que le es propio.
 - **Los samples**: `sample-minerva/`, `sample-sensia/` y `sample-plusvalias/` son copias de los ficheros de instalación de tres proyectos reales (`env.sh`, `.env.example`, `docker-compose.yml`, `certbot.sh` y scripts auxiliares). Son la referencia de lo que wizard debe saber hacer. No se migran ni se modifican. Están en la raíz y pasan a `wizard/docs/research/` en la iteración 1; las citas `sample-…:línea` de este documento son relativas a esa carpeta.
@@ -52,7 +52,7 @@ Háblame en español de España, corto y al grano. Código, nombres de ficheros,
 ## A4. Estructura
 
 ```
-utilidades/
+devkit/
 ├── README.md  LICENSE  .gitignore  .editorconfig
 └── wizard/
     ├── README.md  CHANGELOG.md  VERSION

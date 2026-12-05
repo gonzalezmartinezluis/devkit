@@ -26,7 +26,7 @@ Las iteraciones 1 a 5 se hicieron sobre un árbol sin commits. Los commits se hi
 Desde la iteración 5.1 vale de nuevo la regla de la parte B: una rama por iteración, desde `main` (o desde esta rama, mientras no se fusione).
 
 - `feat/wizard-5.1-follows`, desde `feat/wizard-1-5-core-modules`, sin fusionar ni subir: cuatro commits (abajo), cada uno con `tests/run.sh` pasado sobre su propio árbol.
-- `feat/wizard-6a-parity-sensia`, desde `feat/wizard-5.1-follows`, sin fusionar ni subir: tres commits (abajo).
+- `feat/wizard-6a-parity-sensia`, desde `feat/wizard-5.1-follows`, sin fusionar ni subir: cinco commits (abajo).
 
 ## Iteración 6a · Paridad con SensIA (0.6.0)
 
@@ -57,7 +57,8 @@ Total: 455 pruebas (13 nuevas); ShellCheck sin avisos en 66 ficheros.
 
 ### Pendiente de esta iteración
 
-1. **Confirmar**: D67 (PKI dentro del ejemplo), D68 (`fullchain.pem` y `privkey.pem` en todos los modos), D69 (`SMTP_SECURE` enlazado a `MAIL_TLS`, con la pregunta de STARTTLS en relay) y D70 (división de la 6).
+1. **Confirmadas por Luis** (dejó la decisión en el estándar de la industria): D67 (PKI dentro del ejemplo), D68 (`fullchain.pem` y `privkey.pem` en todos los modos), D69 (`SMTP_SECURE` enlazado a `MAIL_TLS`, con la pregunta de STARTTLS en relay) y D70 (división de la 6).
+3. **El repositorio se llama `devkit`** (`~/Projects/devkit`). El commit del renombrado está en `main` (`1bca98a`) y en esta rama (`64a85b7`, el mismo cambio). Falta subirlo a GitHub: `gh repo create devkit` falló porque ya hay un `devkit` en la cuenta de Luis.
 2. Sigue pendiente lo de iteraciones anteriores: la imagen de certbot contra Docker Hub, la demo con Docker real y bash 4.4.
 
 ### Cambios hechos en `build-prompt.md`
@@ -91,6 +92,8 @@ En `feat/wizard-6a-parity-sensia`:
 1. `feat(wizard): accept ENV as a variable name`: `lib/core/schema.sh`, `tests/schema.bats`, `docs/schema.md`.
 2. `feat(wizard): add the parity example for SensIA`: `examples/parity-sensia/` y `tests/parity-sensia.bats`.
 3. `docs(wizard): document the parity with SensIA and release 0.6.0`: `docs/parity.md`, `docs/decisions.md`, `docs/build-prompt.md`, `docs/progress.md`, `README.md`, `CHANGELOG.md` y `VERSION`.
+4. `docs: rename the repository to devkit` (de Luis; también en `main`).
+5. `docs(wizard): record the confirmation of D67 to D70 and the name devkit`.
 
 ## Iteración 5.1 · `wizard_follows` (0.5.1)
 
@@ -620,7 +623,7 @@ cat > env.sh <<'EOF'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "$0")"
-source ~/Projects/utilidades/wizard/lib/wizard.sh
+source ~/Projects/devkit/wizard/lib/wizard.sh
 
 wizard_project "Acme Portal"
 wizard_steps vars
@@ -641,7 +644,7 @@ chmod +x env.sh
 Reglas de la parte B: primer commit en `main` con la preparación; después, la rama `feat/wizard-1-schema-env-secrets`. El código y sus pruebas van en un solo commit porque `tests/run.sh` solo pasa con todas las piezas del núcleo presentes.
 
 ```bash
-cd ~/Projects/utilidades
+cd ~/Projects/devkit
 
 # 1. main: preparación
 git add README.md .gitignore .editorconfig LICENSE \
