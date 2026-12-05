@@ -453,3 +453,32 @@ Autofirmado: `pki_issue`, que lo mantiene o lo emite de nuevo. Si falta la CA, s
 - El paso `reload` de la demo, y el ejemplo de «Recarga tras renovar» de `docs/modules.md`, declaran `wizard_follows`: si no, `./env.sh tls` cambiaba el certificado sin recargar el proxy, el mismo problema de la iteración. No lo pedía la definición de la 5.1; es una línea en cada uno.
 - La prueba de `java-keystore` que comprobaba que `./env.sh domain tls` dejaba el keystore atrasado comprueba ahora lo mismo con un certificado cambiado a mano: con `wizard_follows`, aquella ejecución lo rehace.
 - **Confirmada por Luis.**
+
+## Iteración 6a · Paridad con SensIA
+
+### D66. `ENV` es un nombre de variable válido
+
+- **Contexto.** SensIA guarda `ENV` (`sample-sensia/.env.example:31`, `production` o `development`), y A5 rechazaba ese nombre con los de bash y del entorno. Sin él no hay paridad de nombres.
+- **Opciones.** (a) Quitar `ENV` de la lista. (b) Renombrarla en el ejemplo y apuntarlo como diferencia. (c) Que el núcleo guarde los nombres reservados en una global interna, como hace con los papeles.
+- **Decisión de Luis.** (a). Bash solo lee `ENV` al arrancar una shell interactiva en modo POSIX; wizard no es interactivo y no exporta sus variables. Si ya venía exportada, el aviso de D13 lo cubre, como con cualquier otra. Cambia A5 y `docs/schema.md`; hay una prueba de que se guarda, se lee de un fichero de respuestas y pasa `check`.
+
+### D67. La PKI de los ejemplos de paridad va dentro del ejemplo
+
+- **Contexto.** Los originales usan `../pki`, el valor por defecto de `WIZARD_PKI_DIR`. Dentro del repositorio de wizard, `examples/pki` quedaría fuera del ejemplo y sin ignorar por git, y `pki` se pararía (A13).
+- **Decisión.** Como la demo: `WIZARD_PKI_DIR="pki"` y un `.gitignore` con `/pki/`, con un comentario que dice que en el proyecto es `../pki`. Es la única diferencia de ubicación y está en `docs/parity.md`.
+
+### D68. Nombres fijos para el certificado del dominio
+
+- **Contexto.** SensIA guarda en `CERT_FILE` y `KEY_FILE` `<dominio>.crt` y `.key` con el autofirmado, el nombre del fichero aportado con uno propio, y `fullchain.pem` y `privkey.pem` con Let's Encrypt (`sample-sensia/env.sh:360-402`). En wizard el nombre es un ajuste (`WIZARD_TLS_CERT_NAME`) que no puede depender del dominio ni del modo, y A2.9 no deja fijarlo en el código.
+- **Opciones.** (a) `fullchain.pem` y `privkey.pem` siempre. (b) Los valores por defecto (`cert.pem`, `key.pem`). (c) Un ajuste que admita el dominio en el nombre.
+- **Decisión.** (a): coincide con el original en Let's Encrypt, que es el caso que renueva `certbot.sh`, y el compose solo lee las variables, así que le da igual el nombre. (c) añadiría una plantilla a un ajuste por un caso que no cambia nada en el despliegue. La diferencia de valor está en `docs/parity.md`.
+
+### D69. `SMTP_SECURE` se enlaza al papel `MAIL_TLS`
+
+- **Contexto.** SensIA guarda `SMTP_SECURE=true` con el 465 y `false` con los demás puertos. Cabían dos caminos: enlazarla a `MAIL_TLS` (`tls`, `starttls`, `none`) o dejar `MAIL_TLS` sin enlazar y rellenar `SMTP_SECURE` como variable propia calculada.
+- **Decisión.** Enlazarla, como ya hacía la prueba de `mail` con los nombres de SensIA (iteración 3) y como dice la parte C: un papel guarda el valor estándar. La contrapartida, también apuntada: con `MAIL_TLS` enlazado, en relay se pregunta si admite STARTTLS, que el original no preguntaba.
+
+### D70. La iteración 6 se divide en dos
+
+- **Contexto.** La 6 pedía dos ejemplos de paridad con sus pruebas. Luis pidió dividirla si era grande.
+- **Decisión.** 6a, SensIA (0.6.0), y 6b, Plusvalía (0.6.1), cada una en su rama (`feat/wizard-6a-parity-sensia`, `feat/wizard-6b-parity-plusvalia`). `build-prompt.md`, parte B, lo recoge.

@@ -10,7 +10,8 @@ Estado de la construcción de wizard, iteración a iteración. Se actualiza al t
 | 4 · PKI y TLS | 0.4.0 | Hecha (2026-12-04) |
 | 5 · Let's Encrypt, mTLS, almacenes de Java y GPU | 0.5.0 | Hecha (2026-12-04) |
 | 5.1 · `wizard_follows` | 0.5.1 | Hecha (2026-12-04) |
-| 6 · Paridad con SensIA y Plusvalía | 0.6.0 | Pendiente |
+| 6a · Paridad con SensIA | 0.6.0 | Hecha (2026-12-05) |
+| 6b · Paridad con Plusvalía | 0.6.1 | Pendiente |
 | 7 · Paridad con Minerva y cierre | 1.0.0-rc.1 | Pendiente |
 
 ## Historial de git
@@ -25,6 +26,71 @@ Las iteraciones 1 a 5 se hicieron sobre un árbol sin commits. Los commits se hi
 Desde la iteración 5.1 vale de nuevo la regla de la parte B: una rama por iteración, desde `main` (o desde esta rama, mientras no se fusione).
 
 - `feat/wizard-5.1-follows`, desde `feat/wizard-1-5-core-modules`, sin fusionar ni subir: cuatro commits (abajo), cada uno con `tests/run.sh` pasado sobre su propio árbol.
+- `feat/wizard-6a-parity-sensia`, desde `feat/wizard-5.1-follows`, sin fusionar ni subir: tres commits (abajo).
+
+## Iteración 6a · Paridad con SensIA (0.6.0)
+
+En la misma conversación en la que Luis dio por probada la 5.1. A petición suya, la 6 se divide en 6a (SensIA) y 6b (Plusvalía) (D70).
+
+### Hecho
+
+- **Núcleo**: `ENV` es un nombre válido (D66, elegido por Luis). Era lo único de wizard que impedía la paridad.
+- **`examples/parity-sensia/`**: `env.sh` con los ajustes que reproducen carpetas y nombres del original; `.env.schema` con las 37 variables en el orden de `escribir_env`; `.env.example` generado; pasos propios `internal-certs`, `admin`, `tracing` y `reload`; `docker-compose.yml` de pega con todas las variables; respuestas `typical.env` y `mtls-oauth2.env`; `README.md`.
+- **Pruebas**: `tests/parity-sensia.bats` (12) y una en `tests/schema.bats` (`ENV`).
+- **Documentación**: `docs/parity.md` (nuevo: pasos, ajustes, variables, secretos, correo y ficheros, con cada diferencia), `docs/decisions.md` (D66 a D70), `docs/schema.md` y `build-prompt.md` (A5 y la parte B), `README.md`, `CHANGELOG.md` y `VERSION`.
+
+### Criterios de «hecho cuando»
+
+La parte C pide, por ejemplo: mismas preguntas y decisiones, mismos ficheros en disco, mismas variables y nombres, sus pruebas y su sección de `docs/parity.md`.
+
+| Criterio | Dónde se prueba |
+|---|---|
+| Mismas variables, nombres y orden | «the .env has the variables of the original…»: saca las 37 claves de `escribir_env` del `env.sh` original y las compara, en orden, con el `.env` |
+| Mismos ficheros en disco, con sus permisos | «the files of the original…»: las 15 rutas de la PKI, modos, grupo, sujetos de las CA, CA interna en `ws/`, `ner/` y `app/`, nombres alternativos y uso de los certificados del gRPC, alias `jetty` del keystore y truststore con solo la CA de clientes |
+| Instalación típica | «typical installation, without questions»: cada valor, formato de cada secreto, `.env` con 640, sin secretos en la salida, `check` |
+| Variante más distinta | «the variant with mTLS, OAuth2 and observability»: puertos, huella en `AUTH_CERT_WHITELIST`, `.p12` y su contraseña (600), OAuth2 de Microsoft 365, perfil `obs` y trazas |
+| Mismas decisiones | Regenerar solo los tres tokens del original; `./env.sh observability` rehace las trazas; `./env.sh tls` rehace el keystore y recarga nginx y `backend-ws`; `renew` sin nada que caduque no toca nada |
+| Compose y esquema con las mismas variables | «the compose file and the schema use the same variables» |
+| Mejoras sobre el original | Una segunda ejecución mantiene certificados internos, almacenes y secretos (el original reemite los internos y rehace los almacenes) |
+
+Total: 455 pruebas (13 nuevas); ShellCheck sin avisos en 66 ficheros.
+
+### Pendiente de esta iteración
+
+1. **Confirmar**: D67 (PKI dentro del ejemplo), D68 (`fullchain.pem` y `privkey.pem` en todos los modos), D69 (`SMTP_SECURE` enlazado a `MAIL_TLS`, con la pregunta de STARTTLS en relay) y D70 (división de la 6).
+2. Sigue pendiente lo de iteraciones anteriores: la imagen de certbot contra Docker Hub, la demo con Docker real y bash 4.4.
+
+### Cambios hechos en `build-prompt.md`
+
+- A5: `ENV` sí es un nombre válido (D66).
+- Parte B: la iteración 6 dividida en 6a y 6b (D70).
+
+### Dónde se han pasado las pruebas
+
+En la máquina virtual que trabaja sobre tu carpeta, sobre la carpeta misma (bash 5.1.16, OpenSSL 3.0.2, sin root ni Docker), con **ShellCheck 0.11.0** (`pip install --user shellcheck-py`) y **bats-core 1.13.0** (`npm install --prefix ~/.npm-tools bats`), en dos tandas: `demo`, `java-keystore`, `mtls`, `pki`, `tls` y `parity-sensia` en una (73 pruebas), el resto en otra (382). Una prueba se salta, como en la iteración 5 (D52).
+
+Los árboles de los commits 1 y 2 no se han pasado por separado: solo les falta documentación, `VERSION` y `CHANGELOG.md`, y ninguna prueba lee esos ficheros (las que usan `VERSION` lo comparan consigo mismo; `install.bats` escribe su propio `CHANGELOG.md`).
+
+### Cómo probarlo
+
+```bash
+cd wizard
+tests/run.sh tests/parity-sensia.bats tests/schema.bats
+cd examples/parity-sensia
+./env.sh --answers answers/typical.env      # hace falta Docker
+./env.sh check
+./env.sh --answers answers/mtls-oauth2.env  # la variante: mTLS, OAuth2 y observabilidad
+ls -l pki pki/ws pki/clientes
+rm -rf .env .env.bak.* pki
+```
+
+### Commits
+
+En `feat/wizard-6a-parity-sensia`:
+
+1. `feat(wizard): accept ENV as a variable name`: `lib/core/schema.sh`, `tests/schema.bats`, `docs/schema.md`.
+2. `feat(wizard): add the parity example for SensIA`: `examples/parity-sensia/` y `tests/parity-sensia.bats`.
+3. `docs(wizard): document the parity with SensIA and release 0.6.0`: `docs/parity.md`, `docs/decisions.md`, `docs/build-prompt.md`, `docs/progress.md`, `README.md`, `CHANGELOG.md` y `VERSION`.
 
 ## Iteración 5.1 · `wizard_follows` (0.5.1)
 

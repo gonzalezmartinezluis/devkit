@@ -2,6 +2,20 @@
 
 Todos los cambios relevantes de wizard. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [Semantic Versioning](https://semver.org/lang/es/).
 
+## [0.6.0] - 2026-12-05
+
+Paridad con SensIA.
+
+### Añadido
+
+- `examples/parity-sensia/`: el asistente de SensIA montado con wizard, con las 37 variables del original, sus nombres y su orden, las carpetas y nombres de su PKI, cuatro pasos propios (certificados internos del gRPC, administrador inicial, variables de trazas y recarga de servicios) y dos ficheros de respuestas.
+- `tests/parity-sensia.bats`: pruebas de extremo a extremo que comparan el `.env` con el `env.sh` original.
+- `docs/parity.md`: correspondencia variable a variable y paso a paso con SensIA, con cada diferencia.
+
+### Cambiado
+
+- `ENV` es un nombre de variable válido en el esquema (D66).
+
 ## [0.5.1] - 2026-12-04
 
 Pasos que dependen de otro en las ejecuciones parciales.

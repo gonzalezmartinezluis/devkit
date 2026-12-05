@@ -132,7 +132,7 @@ Reglas:
 - **Comentario libre**: un bloque de comentarios separado por una línea en blanco de cualquier variable. Se admite en cualquier punto tras la cabecera y se copia a `.env.example` en su sitio. Si lleva un decorador es un error.
 - **Variable**: comentarios pegados encima de `KEY=valor`, sin línea en blanco entre medias. La primera línea de texto es la etiqueta (y la pregunta); las siguientes, la ayuda que se muestra al preguntar. Las líneas que empiezan por `# @` llevan decoradores; puede haber varios por línea.
 - **Valor**: sin comillas, entre comillas simples o entre dobles. Una sola línea. Sin expansión de variables. Sin comillas, ` #` inicia un comentario. `KEY=` es vacío.
-- **Nombres**: `[A-Z_][A-Z0-9_]*`. Se rechazan los que chocan con variables de bash o del entorno (`PATH`, `HOME`, `IFS`, `USER`, `PWD`, `SHELL`, `ENV`, `LANG`, `LC_*`, `BASH*`…) y los que empiezan por `WIZARD_`.
+- **Nombres**: `[A-Z_][A-Z0-9_]*`. Se rechazan los que chocan con variables de bash o del entorno (`PATH`, `HOME`, `IFS`, `USER`, `PWD`, `SHELL`, `LANG`, `LC_*`, `BASH*`…) y los que empiezan por `WIZARD_`. `ENV` sí vale: bash solo la lee al arrancar una shell interactiva en modo POSIX (D66).
 - Un valor vacío es válido para cualquier tipo salvo que la variable sea `@required`.
 
 Tipos (lista cerrada):
@@ -560,10 +560,17 @@ Reglas para todas:
 - `letsencrypt` declara `wizard_follows tls`; `java-keystore`, `wizard_follows tls letsencrypt mtls`.
 - **Hecho cuando**: la declaración tiene pruebas (transitiva, ignorada si el paso no está en la lista, sin efecto en la ejecución completa, el aviso); `./env.sh tls` con Let's Encrypt pide el certificado; `./env.sh tls` rehace el keystore.
 
-### Iteración 6 · Paridad con SensIA y Plusvalía (0.6.0)
+### Iteración 6 · Paridad con SensIA y Plusvalía
 
-- `examples/parity-sensia/` y `examples/parity-plusvalia/` según la parte C, con sus pruebas de extremo a extremo y sus filas de `docs/parity.md`.
-- Corrige en wizard lo que la paridad destape.
+Dividida en dos a petición de Luis (D70). En las dos: corrige en wizard lo que la paridad destape.
+
+#### 6a · SensIA (0.6.0)
+
+- `examples/parity-sensia/` según la parte C, con sus pruebas de extremo a extremo y su sección de `docs/parity.md`.
+
+#### 6b · Plusvalía (0.6.1)
+
+- `examples/parity-plusvalia/` según la parte C, con sus pruebas de extremo a extremo y su sección de `docs/parity.md`.
 
 ### Iteración 7 · Paridad con Minerva y cierre (1.0.0-rc.1)
 
