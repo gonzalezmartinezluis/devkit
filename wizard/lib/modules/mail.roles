@@ -1,0 +1,52 @@
+# Método de envío del correo
+# @required @type=enum(none, smtp, relay, oauth2)
+MAIL_MODE=none
+
+# Servidor de correo
+# @type=domain @example=smtp.tuorganismo.es
+MAIL_HOST=
+
+# Puerto del servidor de correo
+# 587 = STARTTLS, 465 = TLS desde el principio, 25 = relay.
+# @type=port
+MAIL_PORT=
+
+# Cifrado de la conexión con el servidor de correo
+# @computed @type=enum(starttls, tls, none)
+MAIL_TLS=
+
+# Usuario del servidor de correo
+MAIL_USERNAME=
+
+# Contraseña del servidor de correo
+# @sensitive
+MAIL_PASSWORD=
+
+# Dirección del remitente de los correos
+# @type=email @example=avisos@tuorganismo.es
+MAIL_FROM_ADDRESS=
+
+# Nombre del remitente de los correos
+MAIL_FROM_NAME=
+
+# Tipo de concesión de OAuth2
+# @type=enum(client_credentials, refresh_token)
+MAIL_OAUTH_GRANT=
+
+# URL del testigo de OAuth2
+# @type=url @example=https://oauth2.googleapis.com/token
+MAIL_OAUTH_TOKEN_URL=
+
+# Identificador de cliente de OAuth2 (client_id)
+MAIL_OAUTH_CLIENT_ID=
+
+# Secreto de cliente de OAuth2 (client_secret)
+# @sensitive
+MAIL_OAUTH_CLIENT_SECRET=
+
+# Testigo de refresco de OAuth2 (refresh token)
+# @sensitive
+MAIL_OAUTH_REFRESH_TOKEN=
+
+# Ámbito de OAuth2 (scope), si el proveedor lo pide
+MAIL_OAUTH_SCOPE=

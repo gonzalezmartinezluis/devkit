@@ -1,0 +1,14 @@
+# ShellCheck exceptions for the bats suite only; lib/ has none of these.
+
+# SC2016: test snippets are single quoted on purpose: they are expanded by
+# the bash that wz starts, not by the test.
+disable=SC2016
+
+# SC2030, SC2031: every @test runs in its own subshell, so what a test
+# exports is meant to stay in that test.
+disable=SC2030
+disable=SC2031
+
+# SC2034: STEPS and PROJECT are read by test_helper.bash, which ShellCheck
+# does not follow through "load".
+disable=SC2034

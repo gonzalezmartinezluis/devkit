@@ -1,0 +1,18 @@
+# Dominio con el que se abre la aplicación
+# Tiene que resolver a este equipo en el DNS del organismo.
+# @required @type=domain @example=portal.tuorganismo.es
+DOMAIN_NAME=
+
+# Puerto HTTP publicado
+# Un puerto, o IP:puerto para publicarlo solo en una interfaz (p. ej. 192.168.1.10:80).
+# @type=publish
+PORT_HTTP=80
+
+# Puerto HTTPS publicado
+# Un puerto, o IP:puerto para publicarlo solo en una interfaz (p. ej. 192.168.1.10:443).
+# @type=publish
+PORT_HTTPS=443
+
+# Dirección pública de la aplicación: https://dominio, con el puerto si no es el 443
+# @computed @type=url
+PUBLIC_URL=

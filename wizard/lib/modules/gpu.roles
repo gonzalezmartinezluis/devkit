@@ -1,0 +1,12 @@
+# Aceleración por GPU
+# cpu: sin gráfica · nvidia: CUDA, con el NVIDIA Container Toolkit · rocm: AMD con ROCm · vulkan: gráfica integrada o AMD sin ROCm
+# @type=enum(cpu, nvidia, rocm, vulkan) @required
+GPU_ACCELERATION=cpu
+
+# Grupo «video» del equipo, para que el contenedor use la GPU
+# @computed @type=number
+VIDEO_GID=
+
+# Grupo «render» del equipo, para que el contenedor use la GPU
+# @computed @type=number
+RENDER_GID=

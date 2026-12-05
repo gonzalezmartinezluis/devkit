@@ -1,0 +1,11 @@
+# Certificado HTTPS del dominio
+# @type=enum(selfsigned, custom, letsencrypt)
+TLS_MODE=
+
+# Fichero del certificado del dominio, con la cadena, en la carpeta pública de la PKI
+# @computed
+TLS_CERT_FILE=
+
+# Fichero de la clave privada del certificado, en la carpeta pública de la PKI
+# @computed
+TLS_KEY_FILE=

@@ -1,0 +1,9 @@
+# Correo de contacto para Let's Encrypt
+# Recibe los avisos de caducidad del certificado.
+# @type=email
+LETSENCRYPT_EMAIL=
+
+# Usar el entorno de pruebas de Let's Encrypt
+# Emite certificados que los navegadores no aceptan: sirve para comprobar el DNS y el puerto 80.
+# @type=boolean
+LETSENCRYPT_STAGING=false

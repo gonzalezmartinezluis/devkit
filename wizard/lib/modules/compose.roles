@@ -1,0 +1,7 @@
+# Perfiles de Docker Compose activados, separados por comas
+# Los activan y desactivan los pasos del asistente.
+COMPOSE_PROFILES=
+
+# Ficheros de Docker Compose, separados por dos puntos
+# Vacío: los que Docker Compose busca por su cuenta (docker-compose.yml).
+COMPOSE_FILE=

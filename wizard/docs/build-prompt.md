@@ -12,7 +12,7 @@ Háblame en español de España, corto y al grano. Código, nombres de ficheros,
 
 ## A1. Contexto y objetivo
 
-- Trabajas en el monorepo `utilidades` (raíz de este repositorio). Cada utilidad va en su carpeta; esta es `wizard/`. No toques otras carpetas de la raíz.
+- Trabajas en el monorepo `devkit` (raíz de este repositorio; antes se llamaba `utilidades`). Cada utilidad va en su carpeta; esta es `wizard/`. No toques otras carpetas de la raíz.
 - Los proyectos se despliegan con Docker Compose en servidores Linux de organismos públicos, a veces sin salida a Internet. Cada uno lleva hoy un `env.sh` de 860 a 940 líneas copiado de otro.
 - Wizard es una librería en bash con la que un proyecto nuevo monta su asistente de instalación (`./env.sh`) escribiendo un esquema de variables, una lista de pasos y solo el código de lo que le es propio.
 - **Los samples**: `sample-minerva/`, `sample-sensia/` y `sample-plusvalias/` son copias de los ficheros de instalación de tres proyectos reales (`env.sh`, `.env.example`, `docker-compose.yml`, `certbot.sh` y scripts auxiliares). Son la referencia de lo que wizard debe saber hacer. No se migran ni se modifican. Están en la raíz y pasan a `wizard/docs/research/` en la iteración 1; las citas `sample-…:línea` de este documento son relativas a esa carpeta.
@@ -52,7 +52,7 @@ Háblame en español de España, corto y al grano. Código, nombres de ficheros,
 ## A4. Estructura
 
 ```
-utilidades/
+devkit/
 ├── README.md  LICENSE  .gitignore  .editorconfig
 └── wizard/
     ├── README.md  CHANGELOG.md  VERSION
@@ -132,7 +132,7 @@ Reglas:
 - **Comentario libre**: un bloque de comentarios separado por una línea en blanco de cualquier variable. Se admite en cualquier punto tras la cabecera y se copia a `.env.example` en su sitio. Si lleva un decorador es un error.
 - **Variable**: comentarios pegados encima de `KEY=valor`, sin línea en blanco entre medias. La primera línea de texto es la etiqueta (y la pregunta); las siguientes, la ayuda que se muestra al preguntar. Las líneas que empiezan por `# @` llevan decoradores; puede haber varios por línea.
 - **Valor**: sin comillas, entre comillas simples o entre dobles. Una sola línea. Sin expansión de variables. Sin comillas, ` #` inicia un comentario. `KEY=` es vacío.
-- **Nombres**: `[A-Z_][A-Z0-9_]*`. Se rechazan los que chocan con variables de bash o del entorno (`PATH`, `HOME`, `IFS`, `USER`, `PWD`, `SHELL`, `ENV`, `LANG`, `LC_*`, `BASH*`…) y los que empiezan por `WIZARD_`.
+- **Nombres**: `[A-Z_][A-Z0-9_]*`. Se rechazan los que chocan con variables de bash o del entorno (`PATH`, `HOME`, `IFS`, `USER`, `PWD`, `SHELL`, `LANG`, `LC_*`, `BASH*`…) y los que empiezan por `WIZARD_`. `ENV` sí vale: bash solo la lee al arrancar una shell interactiva en modo POSIX (D66).
 - Un valor vacío es válido para cualquier tipo salvo que la variable sea `@required`.
 
 Tipos (lista cerrada):
@@ -230,7 +230,9 @@ Funciones del paso (todas opcionales; en el nombre de función, los guiones del 
 | `<name>_check` | `./env.sh check` y al final de cada ejecución | No |
 | `<name>_renew` | `./env.sh renew` | Sí |
 
-Fuera de las funciones, el fichero solo puede declarar: `wizard_step_title "…"`, `wizard_requires STEP…` (debe estar en la lista), `wizard_after STEP…` (si está en la lista, debe ir antes) y `wizard_needs_command CMD…`. Un módulo puede además dar valor por defecto a sus ajustes (`: "${WIZARD_X:=valor}"`) y condicionar una declaración a un ajuste.
+Fuera de las funciones, el fichero solo puede declarar: `wizard_step_title "…"`, `wizard_requires STEP…` (debe estar en la lista), `wizard_after STEP…` (si está en la lista, debe ir antes), `wizard_follows STEP…` (ver abajo) y `wizard_needs_command CMD…`. Un módulo puede además dar valor por defecto a sus ajustes (`: "${WIZARD_X:=valor}"`) y condicionar una declaración a un ajuste.
+
+**`wizard_follows STEP…`**: si una ejecución parcial pide alguno de esos pasos, este se ejecuta también (`preflight`, `ask`, `summary` y `apply`), en el orden de `wizard_steps`. Es transitiva: lo que sigue a un paso añadido también se añade. Los pasos que no están en la lista se ignoran, como con `wizard_after`. No pide un orden (eso es `wizard_after`) ni que el otro paso esté en la lista (eso es `wizard_requires`). En una ejecución completa no cambia nada. Ejemplo: `letsencrypt` declara `wizard_follows tls`, así que `./env.sh tls` pide también el certificado de Let's Encrypt si se elige.
 
 **Variables en el código.** Regla única: en el código, nombres de papel y valores canónicos; en los ficheros, los nombres del proyecto.
 
@@ -281,7 +283,7 @@ four_eyes_summary() {
 
 1. Analiza la línea de órdenes. Comprueba la versión de bash. Carga los ficheros de los pasos y comprueba `wizard_requires`, `wizard_after` y `wizard_needs_command`.
 2. Carga el esquema del proyecto y los ficheros de papeles de los módulos listados. Comprueba los enlaces: papeles inexistentes, repetidos u obligatorios sin enlazar.
-3. `<step>_preflight` de cada paso (en una ejecución parcial, solo de los pedidos).
+3. `<step>_preflight` de cada paso (en una ejecución parcial, solo de los pedidos y de los que añade `wizard_follows`).
 4. Asigna los valores por defecto. Si hay `.env`: carga las claves conocidas (presente y vacía cuenta como vacía; ausente conserva el valor por defecto), guarda los valores previos y aparta las claves desconocidas. Avisa de cada variable del esquema que además esté exportada en el entorno de quien ejecuta: los programas que lance el asistente verán el valor del asistente.
 5. Carga `setup/migrations.sh` si existe: aplica `wizard_renamed` y `wizard_retired`, y ejecuta el resto de su código, que puede usar `wizard_set`.
 6. Preguntas: `<step>_ask` de cada paso, en orden, con cabecera numerada. El paso reservado `vars` pregunta, por secciones, las variables `@ask` del proyecto que ningún paso haya preguntado ya en esta ejecución.
@@ -314,7 +316,7 @@ Trampas: `ERR` con la línea; `INT` con «Cancelado». Antes del paso 10 el mens
 
 ```
 ./env.sh                    asistente completo
-./env.sh <step> [<step>…]   solo esos pasos; se reescribe el .env entero
+./env.sh <step> [<step>…]   solo esos pasos y los que dependen de ellos; se reescribe el .env entero
 ./env.sh check              valida sin cambiar nada; código 1 si algo falla
 ./env.sh renew              renueva lo que caduca (certificados) y lo que depende de ello
 ./env.sh example            regenera .env.example
@@ -335,7 +337,7 @@ Opciones:
 - **Ayuda**: la genera la librería. Muestra el nombre del proyecto, la versión de wizard, el uso, las órdenes, los pasos del proyecto con su título, las opciones y los ficheros que usa. En español.
 - **Sin preguntas** (`--answers` o `--yes`): `wizard_ask` y `wizard_prompt` toman el valor del fichero de respuestas; si falta, el actual o el valor por defecto. `wizard_confirm` usa `ANSWER_KEY` si viene en el fichero; si no, su valor por defecto. El fichero de respuestas lleva los nombres y valores del proyecto, así que puede ser otro `.env`. Los errores de validación se acumulan y se muestran todos antes de salir con código 1. La confirmación final se da por aceptada.
 - Si la entrada no es un terminal y no hay `--answers` ni `--yes`, termina con un error que lo explica.
-- En una ejecución parcial se ejecutan `ask`, `summary` y `apply` solo de los pasos pedidos, y los `check` de todos.
+- En una ejecución parcial se ejecutan `ask`, `summary` y `apply` solo de los pasos pedidos y de los que los siguen (`wizard_follows`, A6), en el orden de `wizard_steps`, y los `check` de todos. Al empezar, un aviso dice qué pasos se han añadido y por qué: «Se añade el paso «letsencrypt» (Let's Encrypt) porque depende de «tls».»
 - `renew` no pregunta nada: carga el `.env`, ejecuta `<step>_renew` en orden bajo el mismo bloqueo y no reescribe el `.env`. Pensado para cron.
 - Códigos de salida: 0 correcto, 1 fallo, 2 uso incorrecto, 130 interrupción.
 - Ajustes del núcleo, que sirven también para las pruebas: `WIZARD_ENV_FILE` (`.env`), `WIZARD_SCHEMA` (`.env.schema`), `WIZARD_EXAMPLE` (`.env.example`), `WIZARD_SETUP_DIR` (`setup`), `WIZARD_BACKUPS` (3), `WIZARD_ENV_MODE` (600).
@@ -430,14 +432,14 @@ Cada módulo documenta en la cabecera de su `.sh` sus papeles, sus ajustes y sus
 - Va después de `domain` y `pki`, y requiere los dos. Let's Encrypt solo se ofrece si `letsencrypt` está en la lista de pasos.
 - `ask`: menú con el modo actual por defecto, para no sustituir por error un certificado real (`sample-plusvalias/env.sh:465-512`). Autofirmado: mantiene el actual si sigue siendo válido para el dominio (`:458-463`); si no, lo genera al aplicar con la CA de `WIZARD_TLS_CA_NAME`. Propio: pide certificado y clave, los valida con `pki_validate_pair` y, si no valen, vuelve al menú.
 - `apply`: genera, copia o pide el certificado. `summary` y nota final: con autofirmado, recuerda importar el certificado de la CA en los equipos.
-- `check`: existe, corresponde a la clave e incluye el dominio; si `TLS_MODE` está enlazado, coincide con el origen del certificado instalado (D59). La caducidad la vigila `pki_check` para todos los certificados de la PKI (D47).
+- `check`: existe, corresponde a la clave e incluye el dominio; si `TLS_MODE` está enlazado, coincide con el origen del certificado instalado; si no, propone `./env.sh tls` (D59, D64). La caducidad la vigila `pki_check` para todos los certificados de la PKI (D47).
 - `renew`: reemite el autofirmado si le quedan menos de `WIZARD_PKI_RENEW_DAYS`; con certificado propio solo avisa. Si el certificado cambia, marca `tls-cert` con `wizard_mark_changed`.
 - Función de ayuda: `tls_install CERT KEY ORIGIN`, que instala un par como certificado del dominio (para `letsencrypt`; D40).
 
 ### `letsencrypt`
 - Papeles: `LETSENCRYPT_EMAIL` (email), `LETSENCRYPT_STAGING` (boolean). Sin enlazar se preguntan en cada ejecución y no se guardan, como hacen los samples.
 - Ajustes: `WIZARD_LETSENCRYPT_IMAGE` (imagen de certbot fijada por resumen sha256, como `sample-plusvalias/scripts/certbot.sh:25`), `WIZARD_LETSENCRYPT_VOLUME` (volumen de datos de certbot; `certbot-data`), `WIZARD_LETSENCRYPT_WEBROOT_VOLUME` (nombre del volumen de Compose que el proxy sirve en `/.well-known/acme-challenge/`; `acme-webroot`), `WIZARD_LETSENCRYPT_PROXY_SERVICE` (`proxy`) (D54).
-- Requiere `tls` y `compose`; necesita `docker` y `flock`.
+- Requiere `tls` y `compose`; va después de `tls` y lo sigue (`wizard_follows tls`): `./env.sh tls` pide también el certificado si se elige Let's Encrypt. Necesita `docker` y `flock`.
 - Comportamiento, tomado de `sample-sensia/certbot.sh` y `sample-plusvalias/scripts/certbot.sh`:
   - Validación por webroot si el proxy está en marcha; si no, certbot atiende él mismo el puerto de `PORT_HTTP`.
   - Si había un certificado de pruebas y se pide el real, se descarta el de pruebas.
@@ -457,6 +459,7 @@ Cada módulo documenta en la cabecera de su `.sh` sus papeles, sus ajustes y sus
 - Papeles: `KEYSTORE_PASSWORD` y `TRUSTSTORE_PASSWORD` (sensibles, obligatorios; proponen `@generate=hex(16)`).
 - Ajustes: `WIZARD_JAVA_KEYSTORE_DIR` (directorio bajo `PKI_DIR`; sin valor por defecto, obligatorio), `WIZARD_JAVA_KEYSTORE_FILE` (`keystore.p12`), `WIZARD_JAVA_TRUSTSTORE_FILE` (`truststore.p12`), `WIZARD_JAVA_KEYSTORE_ALIAS` (`server`), `WIZARD_JAVA_TRUSTSTORE_CAS` (nombres de las CA de confianza de la PKI; por defecto, las de clientes de `mtls`).
 - `apply` (`sample-sensia/env.sh:532-566`): el keystore con el certificado del dominio; el truststore con `openssl pkcs12 -jdktrust` si la versión lo admite y, si no, con `keytool`; si no hay ninguno, falla y lo explica. Solo se reescriben si cambia su contenido de origen (resumen en `<almacén>.source`) o no se abren con su contraseña. Marca `java-keystore` al reescribir (D61).
+- Va después de `tls`, `letsencrypt` y `mtls`, y los sigue (`wizard_follows tls letsencrypt mtls`): una ejecución parcial que puede cambiar el certificado o la CA de clientes rehace también los almacenes que hagan falta.
 - `renew`: reconstruye el keystore si `tls-cert` está marcado (`sample-sensia/certbot.sh:150-164`).
 
 ### `gpu`
@@ -466,7 +469,7 @@ Cada módulo documenta en la cabecera de su `.sh` sus papeles, sus ajustes y sus
 - `ask`: propone lo detectado o lo que había; rechaza `nvidia` sin el NVIDIA Container Toolkit; avisa si faltan `/dev/kfd` o `/dev/dri`; con `rocm` o `vulkan` exige los grupos `video` y `render`, que se leen con `getent` (`sample-plusvalias/env.sh:646-667`, `sample-minerva/env.sh:568-573`; D62).
 
 ### Recarga tras renovar
-Recargar el proxy o reiniciar un servicio es propio de cada proyecto. Se hace en un paso del proyecto con una función `<name>_renew` que comprueba `wizard_is_changed tls-cert` (o `java-keystore`) y `compose_service_running`, y usa `compose_run`. `docs/modules.md` lleva un ejemplo.
+Recargar el proxy o reiniciar un servicio es propio de cada proyecto. Se hace en un paso del proyecto con una función `<name>_renew` (y `<name>_apply`) que comprueba `wizard_is_changed tls-cert` (o `java-keystore`) y `compose_service_running`, y usa `compose_run`. Con `wizard_follows tls letsencrypt java-keystore`, también recarga tras `./env.sh tls`. `docs/modules.md` lleva un ejemplo.
 
 ## A14. Lo que queda fuera
 
@@ -551,10 +554,23 @@ Reglas para todas:
 - `letsencrypt`, `mtls`, `java-keystore`, `gpu`, y el ejemplo de recarga tras renovar.
 - **Hecho cuando**: con el `docker` falso se prueban, como mínimo, los casos de `sample-minerva/ci/prueba-certbot.sh:83-89` adaptados (emisión por webroot y por puerto, fallo de Let's Encrypt, renovación con y sin certificado nuevo, par incompleto que deja el anterior); el paso de pruebas a real descarta el de pruebas; mTLS genera el `.p12`, su contraseña y la huella, y la reutilización y la sustitución actualizan la lista; los almacenes se generan con `openssl` y, simulando su ausencia, con un `keytool` falso; `renew` reconstruye el keystore solo si cambió el certificado; `gpu_detect` devuelve cada caso con un directorio de dispositivos de prueba.
 
-### Iteración 6 · Paridad con SensIA y Plusvalía (0.6.0)
+### Iteración 5.1 · `wizard_follows` (0.5.1)
 
-- `examples/parity-sensia/` y `examples/parity-plusvalia/` según la parte C, con sus pruebas de extremo a extremo y sus filas de `docs/parity.md`.
-- Corrige en wizard lo que la paridad destape.
+- Declaración nueva de paso, fuera de las funciones: `wizard_follows STEP…` (A6). Si una ejecución parcial pide alguno de esos pasos, este se ejecuta también (`ask`, `summary` y `apply`), en el orden de `wizard_steps`. Transitiva. Los pasos que no están en la lista se ignoran. En una ejecución completa no cambia nada. Al empezar, un aviso dice qué pasos se han añadido y por qué.
+- `letsencrypt` declara `wizard_follows tls`; `java-keystore`, `wizard_follows tls letsencrypt mtls`.
+- **Hecho cuando**: la declaración tiene pruebas (transitiva, ignorada si el paso no está en la lista, sin efecto en la ejecución completa, el aviso); `./env.sh tls` con Let's Encrypt pide el certificado; `./env.sh tls` rehace el keystore.
+
+### Iteración 6 · Paridad con SensIA y Plusvalía
+
+Dividida en dos a petición de Luis (D70). En las dos: corrige en wizard lo que la paridad destape.
+
+#### 6a · SensIA (0.6.0)
+
+- `examples/parity-sensia/` según la parte C, con sus pruebas de extremo a extremo y su sección de `docs/parity.md`.
+
+#### 6b · Plusvalía (0.6.1)
+
+- `examples/parity-plusvalia/` según la parte C, con sus pruebas de extremo a extremo y su sección de `docs/parity.md`.
 
 ### Iteración 7 · Paridad con Minerva y cierre (1.0.0-rc.1)
 
